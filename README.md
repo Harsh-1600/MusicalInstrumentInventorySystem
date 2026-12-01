@@ -13,34 +13,44 @@ A comprehensive, production-ready full-stack web application for musical instrum
 ## 🌐 Live Cloud Deployment
 - **Live Public URL**: [https://musicalinstrumentinventorysystem.onrender.com](https://musicalinstrumentinventorysystem.onrender.com)
 - **Customer Store**: [https://musicalinstrumentinventorysystem.onrender.com/store](https://musicalinstrumentinventorysystem.onrender.com/store)
+- **3D Interactive Studio**: [https://musicalinstrumentinventorysystem.onrender.com/showcase-3d](https://musicalinstrumentinventorysystem.onrender.com/showcase-3d)
 - **Admin Portal**: [https://musicalinstrumentinventorysystem.onrender.com/login](https://musicalinstrumentinventorysystem.onrender.com/login)
 
 ---
 
 ## 🚀 Key Highlights & Features
 
-### 1. 🎸 30 Unique Musical Instruments Catalog
+### 1. 🌀 Interactive Scroll-Scrubbed 3D Instrument Studio (`/showcase-3d`)
+- Built with **Three.js (`RoomEnvironment` PBR lighting + ACES Filmic tone mapping)** and procedural woodgrain, hammered copper, sunburst lacquer, and lathed bronze textures.
+- Features **5 flagship interactive 3D instruments**: **Acoustic Guitar (`INS001`)**, **Electric Guitar (`INS017`)**, **Concert Grand Piano (`INS002`)**, **Studio Drum Kit (`INS004`)**, and **Classical Tabla Pair (`INS011`)**.
+- Supports **360° mouse drag rotation**, **scroll-scrubbed Exploded Anatomy** layer separation, live pricing/stock sync, and tap-to-play audio!
+
+### 2. 🎸 30 Unique Musical Instruments Catalog
 - Exactly 30 distinct instruments spanning String, Percussion, Wind, Keyboard, and Electronic categories.
 - Unique alphanumeric identification (`INS001` through `INS030`) with specifications, brand, price, and initial stock quantities.
 - Zero duplicate or placeholder instruments.
 
-### 2. 🎧 Studio Audio Engine & Iconic Track Previews
-- **Web Audio Synthesis (`instrument_synth.js`)**: Real-time realistic acoustic modeling for Drum Kits (pitch-glide kick + noise snare), Tabla (dual-drum Bayan & Dayan), Acoustic Guitar (Karplus-Strong string pluck), Electric Guitar (overdrive crunch), Grand Piano, Flute (breath air noise), Violin, and Sitar.
-- **46 Studio Audio Tracks**: High-fidelity `.wav` sound samples and iconic musical tracks mapped directly to catalog items for immersive customer exploration.
+### 3. 🎧 Studio Audio Engine & English Hit Songs
+- **Popular English Hit Tracks with Multi-Tap Studio Reverb**:
+  - *Shape of You – Ed Sheeran* (Acoustic Guitar & Tabla Fusion Remix)
+  - *Sweet Child O' Mine – Guns N' Roses* (Electric Guitar)
+  - *Faded – Alan Walker* (Concert Grand Piano)
+  - *Believer – Imagine Dragons* (Studio Drum Kit)
+- **Web Audio Synthesis (`instrument_synth.js`)**: Instant playable interactive notes (`Sa, Ga, Pa, Sa'`) and seamless synthesis fallback.
 
-### 3. 🛒 Customer E-Commerce Storefront
+### 4. 🛒 Customer E-Commerce Storefront
 - Dedicated customer registration, login, and secure session management.
 - Dynamic responsive store catalog with real-time category filtering and search.
 - Interactive Shopping Cart with live total calculations, quantity adjustments, and stock boundary checks.
 - Direct checkout with simulated SMS order confirmations and permanent order history tracking.
 
-### 4. 🛡️ Strict Role-Based Access Control (RBAC)
+### 5. 🛡️ Strict Role-Based Access Control (RBAC)
 - Multi-tier authentication distinguishing **Store Administrators** from **Shoppers/Customers**.
 - Protected administrative routes (`/dashboard`, `/manage-inventory`, `/admin/orders`) locked behind `@login_required` decorators.
 - Customer accounts attempting to navigate to administrative areas are strictly blocked with security alerts.
 - Password security via PBKDF2-SHA256 salted hashing.
 
-### 5. 📊 Real-Time Admin Dashboard & Business Intelligence
+### 6. 📊 Real-Time Admin Dashboard & Business Intelligence
 - Executive summary metrics: Total Catalog Items, Inventory Stock Value, Units Sold, and Revenue Generated.
 - Interactive Chart.js visual breakdowns of inventory by category and stock depletion levels.
 - Automated Low Stock (1–5 units) and Out of Stock (0 units) warnings.
@@ -53,6 +63,7 @@ A comprehensive, production-ready full-stack web application for musical instrum
 | Layer | Technologies |
 | :--- | :--- |
 | **Backend** | Python 3, Flask 3.0+, Gunicorn WSGI Server |
+| **3D Graphics** | Three.js (WebGL, PBR Materials, Procedural Wood/Metal Textures) |
 | **Frontend** | HTML5, CSS3, Modern ES6+ JavaScript, Chart.js, Font Awesome |
 | **Audio Engine**| Web Audio API, Synthesized Dual-Oscillators, Studio WAV Assets |
 | **Database** | SQLite3 with parameterized queries & atomic transactional commit/rollback |
@@ -64,25 +75,24 @@ A comprehensive, production-ready full-stack web application for musical instrum
 
 ```
 MusicalInstrumentInventorySystem/
-├── app.py                      # Main Flask application & route controllers
-├── database.py                 # SQLite database schema, initialization & queries
-├── musical_inventory.db        # SQLite database file
-├── Procfile                    # Render production process command
-├── requirements.txt            # Python dependencies
+├── app.py                        # Main Flask application & route controllers
+├── database.py                   # SQLite database schema, initialization & queries
+├── musical_inventory.db          # SQLite database file
+├── Procfile                      # Render production process command
+├── requirements.txt              # Python dependencies
 ├── static/
-│   ├── audio/                  # 46 studio instrument audio tracks (.wav)
-│   ├── css/                    # Responsive styling & themes
+│   ├── audio/                    # Studio instrument WAV tracks & previews
+│   ├── css/                      # Responsive styling & themes
 │   └── js/
-│       └── instrument_synth.js # Real-time acoustic synthesis engine
-├── templates/                  # Jinja2 HTML templates
-│   ├── base.html               # Master layout with navigation
-│   ├── store.html              # Customer e-commerce catalog
-│   ├── dashboard.html          # Admin analytics dashboard
-│   ├── inventory.html          # Inventory management table
-│   ├── cart.html               # Shopping cart & checkout
-│   ├── login.html              # Secure authentication portal
+│       ├── instrument_3d_studio.js # Three.js PBR 3D Instrument Showcase engine
+│       └── instrument_synth.js     # Real-time acoustic synthesis engine
+├── templates/                    # Jinja2 HTML templates
+│   ├── customer/showcase_3d.html # Scroll-scrubbed 3D Interactive Studio page
+│   ├── customer/store.html       # Customer e-commerce catalog
+│   ├── dashboard.html            # Admin analytics dashboard
+│   ├── manage_inventory.html     # Inventory management table
 │   └── ...
-└── documentation/              # Academic reports, viva guides & manuals
+└── documentation/                # Academic reports, viva guides & manuals
 ```
 
 ---
