@@ -402,13 +402,90 @@
             gap: 20px;
         }
 
+        /* Floating Persistent Studio Sound Dock */
+        .sound-dock {
+            position: fixed;
+            bottom: 18px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 45;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 8px 14px;
+            background: rgba(12, 14, 20, 0.88);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-radius: 999px;
+            box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
+            max-width: 95vw;
+        }
+        .dock-track-meta {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 0 8px;
+            font-size: 0.78rem;
+            color: #e2e8f0;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .eq-bars {
+            display: inline-flex;
+            align-items: flex-end;
+            gap: 2.5px;
+            height: 14px;
+        }
+        .eq-bar {
+            width: 3px;
+            height: 4px;
+            background: var(--accent);
+            border-radius: 2px;
+            transition: height 0.15s;
+        }
+        .sound-dock.playing .eq-bar {
+            animation: eqPulse 0.55s ease-in-out infinite alternate;
+        }
+        .sound-dock.playing .eq-bar:nth-child(2) { animation-delay: 0.12s; }
+        .sound-dock.playing .eq-bar:nth-child(3) { animation-delay: 0.24s; }
+        .sound-dock.playing .eq-bar:nth-child(4) { animation-delay: 0.08s; }
+        @keyframes eqPulse {
+            from { height: 4px; }
+            to { height: 14px; }
+        }
+        .dock-notes {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            border-left: 1px solid rgba(255, 255, 255, 0.14);
+            padding-left: 10px;
+        }
+        .btn-dock-note {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: #fff;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.72rem;
+            font-weight: 600;
+            padding: 5px 10px;
+            border-radius: 999px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .btn-dock-note:hover, .btn-dock-note:active {
+            background: var(--accent);
+            color: #09090b;
+            transform: scale(1.06);
+        }
+
         /* Marquee Footer */
         .studio-footer {
             position: relative;
             z-index: 20;
             border-top: 1px solid var(--border);
             background: rgba(8, 9, 12, 0.9);
-            padding: 14px 24px;
+            padding: 14px 24px 76px;
             text-align: center;
             font-family: 'JetBrains Mono', monospace;
             font-size: 0.74rem;
@@ -421,6 +498,7 @@
             .studio-navbar { padding: 12px 16px; }
             .scroll-rail { display: none; }
             .story-section { padding: 100px 18px 48px; }
+            .dock-notes { display: none; }
         }
     </style>
 </head>
@@ -535,6 +613,36 @@
         SOUNDCRAFT MUSICAL INVENTORY SYSTEM &bull; REAL-TIME 3D WEBGL SHOWCASE &bull; 30+ UNIQUE INSTRUMENTS &amp; LIVE STOCK SYNC
     </footer>
 
+    <!-- Dedicated DOM Audio Element (higher browser compatibility) -->
+    <audio id="studioAudioPlayer" preload="auto"></audio>
+
+    <!-- Persistent Floating Studio Sound Dock -->
+    <div class="sound-dock no-orbit" id="soundDock">
+        <button type="button" class="btn-accent-solid" id="btnDockPlay" style="padding: 7px 16px; font-size: 0.8rem;">
+            <span id="dockPlayIcon">▶</span>
+            <span id="dockPlayLabel">Play Sound</span>
+        </button>
+
+        <div class="dock-track-meta">
+            <span class="eq-bars" aria-hidden="true">
+                <span class="eq-bar"></span>
+                <span class="eq-bar"></span>
+                <span class="eq-bar"></span>
+                <span class="eq-bar"></span>
+            </span>
+            <span id="dockTrackTitle">Hotel California</span>
+        </div>
+
+        <div class="dock-notes" id="dockNoteButtons">
+            <button type="button" class="btn-dock-note" data-freq="261.63" title="Play Note Sa / C4">Sa</button>
+            <button type="button" class="btn-dock-note" data-freq="329.63" title="Play Note Ga / E4">Ga</button>
+            <button type="button" class="btn-dock-note" data-freq="392.00" title="Play Note Pa / G4">Pa</button>
+            <button type="button" class="btn-dock-note" data-freq="523.25" title="Play Note Sa' / C5">Sa'</button>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/instrument_synth.js') }}?v=20261125_iconic_v4"></script>
+
     <script type="module">
         import { SoundCraft3DStage, INSTRUMENT_SPECS } from "{{ url_for('static', filename='js/instrument_3d_studio.js') }}?v=20261201_pbr";
 
@@ -542,22 +650,53 @@
         const INITIAL_KEY = {{ initial_key | tojson }};
 
         let activeKey = INITIAL_KEY;
-        let currentAudio = null;
         let isPlayingAudio = false;
+        let synthFallbackTimers = [];
 
+        const audioPlayer = document.getElementById('studioAudioPlayer');
+        const soundDock = document.getElementById('soundDock');
         const stage = new SoundCraft3DStage(document.getElementById('canvas3dStage'), INITIAL_KEY);
 
+        function updatePlayUI(playing, labelText = null) {
+            isPlayingAudio = playing;
+            document.getElementById('btnToggleAudio').classList.toggle('playing', playing);
+            soundDock.classList.toggle('playing', playing);
+
+            document.getElementById('audioBtnIcon').textContent = playing ? '⏹️' : '🔊';
+            document.getElementById('audioBtnText').textContent = playing ? `Stop ${labelText || 'Audio'}` : 'Play Studio Track';
+            document.getElementById('btnHeroPlayAudio').textContent = playing ? `⏹️ Stop ${labelText || 'Track'}` : '🎧 Listen Live Audio Track';
+            document.getElementById('dockPlayIcon').textContent = playing ? '⏹' : '▶';
+            document.getElementById('dockPlayLabel').textContent = playing ? 'Stop' : 'Play Sound';
+        }
+
         function stopAudio() {
-            if (currentAudio) {
-                currentAudio.pause();
-                currentAudio.currentTime = 0;
-                currentAudio = null;
+            try {
+                audioPlayer.pause();
+                audioPlayer.currentTime = 0;
+            } catch (e) {}
+
+            if (typeof SoundCraftSynth !== 'undefined' && typeof SoundCraftSynth.stopDemo === 'function') {
+                SoundCraftSynth.stopDemo();
             }
-            isPlayingAudio = false;
-            document.getElementById('btnToggleAudio').classList.remove('playing');
-            document.getElementById('audioBtnIcon').textContent = '🔊';
-            document.getElementById('audioBtnText').textContent = 'Play Studio Track';
-            document.getElementById('btnHeroPlayAudio').textContent = '🎧 Listen Live Audio Track';
+            synthFallbackTimers.forEach(t => clearTimeout(t));
+            synthFallbackTimers = [];
+            updatePlayUI(false);
+        }
+
+        function playSynthChordSequence(dbItem) {
+            if (typeof SoundCraftSynth === 'undefined') return;
+            const freqs = [261.63, 329.63, 392.00, 523.25, 392.00, 329.63, 261.63];
+            updatePlayUI(true, dbItem.name);
+            freqs.forEach((f, idx) => {
+                const t = setTimeout(() => {
+                    if (isPlayingAudio) {
+                        SoundCraftSynth.playTone(f, 0.55, dbItem.category, dbItem.name, 0.5);
+                    }
+                }, idx * 280);
+                synthFallbackTimers.push(t);
+            });
+            const endT = setTimeout(() => updatePlayUI(false), freqs.length * 280 + 300);
+            synthFallbackTimers.push(endT);
         }
 
         function toggleAudio() {
@@ -566,21 +705,50 @@
                 return;
             }
             const dbItem = INVENTORY_DATA[activeKey];
-            if (!dbItem || !dbItem.track_url) return;
+            if (!dbItem) return;
 
-            currentAudio = new Audio(dbItem.track_url);
-            currentAudio.play().then(() => {
-                isPlayingAudio = true;
-                document.getElementById('btnToggleAudio').classList.add('playing');
-                document.getElementById('audioBtnIcon').textContent = '⏸️';
-                document.getElementById('audioBtnText').textContent = `Playing ${dbItem.name}`;
-                document.getElementById('btnHeroPlayAudio').textContent = `⏸️ Stop ${dbItem.name} Track`;
-            }).catch(err => console.warn('Audio play blocked:', err));
+            // Pre-unlock Web Audio Context inside user click event
+            if (typeof SoundCraftSynth !== 'undefined') {
+                try { SoundCraftSynth.playTone(261.63, 0.05, dbItem.category, dbItem.name, 0.01); } catch (e) {}
+            }
 
-            currentAudio.onended = stopAudio;
+            if (dbItem.track_url) {
+                audioPlayer.src = dbItem.track_url;
+                audioPlayer.volume = 1.0;
+                audioPlayer.load();
+                updatePlayUI(true, dbItem.name);
+
+                const playPromise = audioPlayer.play();
+                if (playPromise !== undefined) {
+                    playPromise.catch(err => {
+                        console.warn('HTML5 Audio fallback to Web Audio Synth:', err);
+                        playSynthChordSequence(dbItem);
+                    });
+                }
+            } else {
+                playSynthChordSequence(dbItem);
+            }
         }
 
-        function applyInstrumentUI(key) {
+        audioPlayer.addEventListener('ended', () => updatePlayUI(false));
+        audioPlayer.addEventListener('error', () => {
+            if (isPlayingAudio) {
+                const dbItem = INVENTORY_DATA[activeKey];
+                if (dbItem) playSynthChordSequence(dbItem);
+            }
+        });
+
+        function playSingleNoteBtn(freq) {
+            const dbItem = INVENTORY_DATA[activeKey];
+            if (!dbItem || typeof SoundCraftSynth === 'undefined') return;
+            SoundCraftSynth.playTone(freq, 0.75, dbItem.category, dbItem.name, 0.55);
+            soundDock.classList.add('playing');
+            setTimeout(() => {
+                if (!isPlayingAudio) soundDock.classList.remove('playing');
+            }, 600);
+        }
+
+        function applyInstrumentUI(key, autoPreviewSound = false) {
             activeKey = key;
             stopAudio();
             stage.loadModel(key);
@@ -588,13 +756,14 @@
             const spec = INSTRUMENT_SPECS[key];
             const dbItem = INVENTORY_DATA[key];
 
-            // Update CSS accent color & subtle background tint
             document.documentElement.style.setProperty('--accent', spec.accentHex);
 
-            // Tabs state
             document.querySelectorAll('.tab-pill').forEach(btn => {
                 btn.classList.toggle('active', btn.dataset.key === key);
             });
+
+            const trackName = (typeof SoundCraftSynth !== 'undefined' && SoundCraftSynth.getTrackName(dbItem.category, dbItem.name, dbItem.instrument_id)) || `${dbItem.name} Live Solo`;
+            document.getElementById('dockTrackTitle').textContent = trackName;
 
             // Header & Hero
             document.getElementById('navInstrumentId').textContent = `${dbItem.instrument_id} · ${dbItem.brand.toUpperCase()} · ${dbItem.name.toUpperCase()}`;
@@ -652,6 +821,10 @@
                     <div class="spec-sub">${s.sub}</div>
                 </div>
             `).join('');
+
+            if (autoPreviewSound) {
+                toggleAudio();
+            }
         }
 
         // Scroll sync handler
@@ -666,19 +839,39 @@
             });
         }
 
+        // Tap anywhere on 3D Canvas (without dragging) to hear a quick instrument note!
+        let downPos = { x: 0, y: 0 };
+        const canvasStageEl = document.getElementById('canvas3dStage');
+        canvasStageEl.addEventListener('pointerdown', (e) => {
+            downPos = { x: e.clientX, y: e.clientY };
+        });
+        canvasStageEl.addEventListener('pointerup', (e) => {
+            const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+            if (dist < 6) {
+                playSingleNoteBtn(329.63);
+            }
+        });
+
         document.querySelectorAll('.tab-pill').forEach(btn => {
             btn.addEventListener('click', () => {
-                applyInstrumentUI(btn.dataset.key);
+                applyInstrumentUI(btn.dataset.key, true);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
+            });
+        });
+
+        document.querySelectorAll('.btn-dock-note').forEach(btn => {
+            btn.addEventListener('click', () => {
+                playSingleNoteBtn(parseFloat(btn.dataset.freq));
             });
         });
 
         document.getElementById('btnToggleAudio').addEventListener('click', toggleAudio);
         document.getElementById('btnHeroPlayAudio').addEventListener('click', toggleAudio);
+        document.getElementById('btnDockPlay').addEventListener('click', toggleAudio);
         window.addEventListener('scroll', onScrollSync, { passive: true });
 
         // Initialize UI on chosen instrument
-        applyInstrumentUI(INITIAL_KEY);
+        applyInstrumentUI(INITIAL_KEY, false);
         onScrollSync();
     </script>
 </body>
