@@ -29,6 +29,22 @@ def write_wav(filename, samples):
         f.writeframes(packed)
     print(f"Generated: {filename} ({len(samples)/SAMPLE_RATE:.2f}s)")
 
+
+def apply_reverb_and_normalize(buf, wet=0.22):
+    """Applies lush multi-tap acoustic studio hall reverb and normalizes peak amplitude."""
+    taps = [(0.029, 0.45), (0.053, 0.32), (0.089, 0.22), (0.137, 0.14)]
+    out = list(buf)
+    n = len(out)
+    for delay_sec, gain in taps:
+        d = int(delay_sec * SAMPLE_RATE)
+        for i in range(d, n):
+            out[i] += buf[i - d] * gain * wet
+    peak = max((abs(x) for x in out), default=1.0)
+    if peak > 0.01:
+        scale = 0.88 / peak
+        out = [x * scale for x in out]
+    return out
+
 # =========================================================================
 # HELPER SOUND GENERATORS (PHYSICAL TIMBRE MODELING)
 # =========================================================================
@@ -310,24 +326,28 @@ def track_sweet_child_o_mine(is_preview=False):
     return buf
 TRACK_DEFINITIONS['101'] = ('Sweet Child O\' Mine', track_sweet_child_o_mine)
 
-# 2. INS001 - Guitar -> Hotel California
-def track_hotel_california(is_preview=False):
-    length = 2.2 if is_preview else 4.2
+# 2. INS001 - Guitar -> Shape of You – Ed Sheeran (Acoustic Guitar + Bass Chords)
+def track_shape_of_you_guitar(is_preview=False):
+    step = 0.21
+    bars = 1 if is_preview else 2
+    length = 2.6 if is_preview else 5.6
     buf = [0.0] * int(SAMPLE_RATE * length)
-    # Bm arpeggio -> F# arpeggio
-    notes = [
-        (0.00, 246.94), (0.22, 293.66), (0.44, 369.99), (0.66, 493.88), # B3 - D4 - F#4 - B4
-        (0.95, 185.00), (1.17, 233.08), (1.39, 277.18), (1.61, 369.99)  # F#3 - A#3 - C#4 - F#4
+    bar_dur = 12 * step
+    # Iconic C#m -> F#m -> A -> B marimba/guitar hook
+    pattern = [
+        (0, 277.18, 0.45), (1.5, 329.63, 0.45), (3, 277.18, 0.45),   # C#4 - E4 - C#4
+        (4, 277.18, 0.45), (5.5, 329.63, 0.45), (7, 277.18, 0.45),   # C#4 - E4 - C#4
+        (8, 311.13, 0.45), (9.5, 277.18, 0.45), (10.8, 246.94, 0.55) # D#4 - C#4 - B3
     ]
-    if not is_preview:
-        notes += [
-            (2.00, 220.00), (2.22, 277.18), (2.44, 329.63), (2.66, 440.00), # A3 - C#4 - E4 - A4
-            (2.95, 164.81), (3.17, 207.65), (3.39, 246.94), (3.61, 329.63)  # E3 - G#3 - B3 - E4
-        ]
-    for t, f in notes:
-        add_tone(buf, t, f, dur=0.65, vol=0.5, timbre='acoustic_guitar')
+    bass_roots = [(0, 138.59), (4, 92.50), (8, 110.00), (10.5, 123.47)] # C#3, F#2, A2, B2
+    for b in range(bars):
+        offset = b * bar_dur
+        for s_idx, f, d in pattern:
+            add_tone(buf, offset + s_idx * step, f, dur=d, vol=0.58, timbre='acoustic_guitar')
+        for s_idx, bf in bass_roots:
+            add_tone(buf, offset + s_idx * step, bf, dur=0.75, vol=0.45, timbre='acoustic_guitar')
     return buf
-TRACK_DEFINITIONS['INS001'] = ('Hotel California', track_hotel_california)
+TRACK_DEFINITIONS['INS001'] = ('Shape of You – Ed Sheeran', track_shape_of_you_guitar)
 
 # 3. INS003 - Violin -> Canon in D
 def track_canon_in_d(is_preview=False):
@@ -429,26 +449,29 @@ def track_losing_my_religion(is_preview=False):
     return buf
 TRACK_DEFINITIONS['INS016'] = ('Losing My Religion', track_losing_my_religion)
 
-# 8. INS017 - Electric Guitar -> Nothing Else Matters
-def track_nothing_else_matters(is_preview=False):
-    length = 2.2 if is_preview else 4.2
+# 8. INS017 - Electric Guitar -> Sweet Child O' Mine – Guns N' Roses
+def track_electric_sweet_child(is_preview=False):
+    length = 2.4 if is_preview else 5.2
     buf = [0.0] * int(SAMPLE_RATE * length)
-    # E minor open string arpeggio (E - G - B - E - B - G)
-    notes = [
-        (0.00, 164.81), (0.28, 196.00), (0.56, 246.94),
-        (0.84, 329.63), (1.12, 246.94), (1.40, 196.00)
+    # Iconic Slash riff: D4-D5-A4-G4-G5-A4-F#5-A4 -> E4-D5...
+    riff = [
+        (0.00, 293.66), (0.24, 587.33), (0.48, 440.00), (0.72, 392.00),
+        (0.96, 783.99), (1.20, 440.00), (1.44, 739.99), (1.68, 440.00)
     ]
+    chords = [(0.00, 146.83)]
     if not is_preview:
-        notes += [
-            (1.80, 659.25), # High E lead
-            (2.35, 587.33), # D
-            (2.90, 523.25), # C
-            (3.45, 493.88)  # B
+        riff += [
+            (1.92, 329.63), (2.16, 587.33), (2.40, 440.00), (2.64, 392.00),
+            (2.88, 783.99), (3.12, 440.00), (3.36, 739.99), (3.60, 440.00),
+            (3.92, 392.00), (4.16, 587.33), (4.40, 440.00), (4.64, 739.99)
         ]
-    for t, f in notes:
-        add_tone(buf, t, f, dur=0.6, vol=0.55, timbre='electric_lead')
+        chords += [(1.92, 130.81), (3.92, 98.00)] # D -> C -> G power roots
+    for t, f in riff:
+        add_tone(buf, t, f, dur=0.40, vol=0.52, timbre='electric_lead')
+    for t, bf in chords:
+        add_tone(buf, t, bf, dur=1.7, vol=0.42, timbre='bass')
     return buf
-TRACK_DEFINITIONS['INS017'] = ('Nothing Else Matters', track_nothing_else_matters)
+TRACK_DEFINITIONS['INS017'] = ("Sweet Child O' Mine – Guns N' Roses", track_electric_sweet_child)
 
 # 9. INS018 - Bass Guitar -> Another One Bites the Dust
 def track_another_one_bites_the_dust(is_preview=False):
@@ -704,31 +727,38 @@ def track_believer(is_preview=False):
     return buf
 TRACK_DEFINITIONS['103'] = ('Believer – Imagine Dragons', track_believer)
 
-# 22. INS004 - Drum Kit -> In the End – Linkin Park
+# 22. INS004 - Drum Kit -> Believer / We Will Rock You (Stadium Drum & Bass Groove)
 def track_in_the_end(is_preview=False):
-    length = 2.0 if is_preview else 4.0
+    bars = 1 if is_preview else 2
+    length = 2.4 if is_preview else 5.0
     buf = [0.0] * int(SAMPLE_RATE * length)
-    # Kick - Hat - Snare - Kick - Kick - Snare
-    add_drum_kick(buf, 0.00, vol=0.9)
-    add_drum_hihat(buf, 0.25, vol=0.5)
-    add_drum_snare(buf, 0.50, vol=0.85)
-    add_drum_hihat(buf, 0.75, vol=0.5)
-    add_drum_kick(buf, 1.00, vol=0.9)
-    add_drum_kick(buf, 1.25, vol=0.85)
-    add_drum_snare(buf, 1.50, vol=0.85)
-    add_drum_hihat(buf, 1.75, vol=0.5)
-    if not is_preview:
-        for bar in [2.0]:
-            add_drum_kick(buf, bar + 0.00, vol=0.9)
-            add_drum_hihat(buf, bar + 0.25, vol=0.5)
-            add_drum_snare(buf, bar + 0.50, vol=0.85)
-            add_drum_hihat(buf, bar + 0.75, vol=0.5)
-            add_drum_kick(buf, bar + 1.00, vol=0.9)
-            add_drum_kick(buf, bar + 1.25, vol=0.85)
-            add_drum_snare(buf, bar + 1.50, vol=0.85)
-            add_drum_hihat(buf, bar + 1.75, vol=0.5)
+    # Classic Stadium Stomp-Stomp-Clap + Believer Bass/Synth Riff (Bb - Gb - F)
+    bass_riff = [
+        (0.00, 116.54, 0.35), (0.30, 116.54, 0.25), (0.60, 116.54, 0.35),
+        (1.05, 92.50, 0.35), (1.35, 87.31, 0.45), (1.80, 116.54, 0.45)
+    ]
+    lead_hooks = [
+        (0.00, 466.16, 0.25), (0.60, 587.33, 0.25), (1.05, 554.37, 0.25), (1.35, 523.25, 0.35),
+        (1.80, 466.16, 0.45)
+    ]
+    for b in range(bars):
+        off = b * 2.25
+        # BOOM - BOOM - CRACK! (We Will Rock You / Believer stomp)
+        add_drum_kick(buf, off + 0.00, vol=1.0)
+        add_drum_hihat(buf, off + 0.15, vol=0.45)
+        add_drum_kick(buf, off + 0.30, vol=0.95)
+        add_drum_snare(buf, off + 0.60, vol=1.0)
+        add_drum_hihat(buf, off + 0.82, vol=0.5)
+        add_drum_kick(buf, off + 1.05, vol=1.0)
+        add_drum_kick(buf, off + 1.35, vol=0.92)
+        add_drum_snare(buf, off + 1.65, vol=1.0)
+        add_drum_hihat(buf, off + 1.95, vol=0.55)
+        for t, f, d in bass_riff:
+            add_tone(buf, off + t, f, dur=d, vol=0.42, timbre='bass')
+        for t, f, d in lead_hooks:
+            add_tone(buf, off + t, f, dur=d, vol=0.28, timbre='electric_lead')
     return buf
-TRACK_DEFINITIONS['INS004'] = ('In the End – Linkin Park', track_in_the_end)
+TRACK_DEFINITIONS['INS004'] = ('Believer – Imagine Dragons', track_in_the_end)
 
 # 23. 104 - Yamaha P-45 Digital Piano -> River Flows in You
 def track_river_flows_in_you(is_preview=False):
@@ -749,24 +779,34 @@ def track_river_flows_in_you(is_preview=False):
     return buf
 TRACK_DEFINITIONS['104'] = ('River Flows in You', track_river_flows_in_you)
 
-# 24. INS002 - Piano -> Für Elise
+# 24. INS002 - Piano -> Faded – Alan Walker (Concert Grand Piano + Warm Chords)
 def track_fur_elise(is_preview=False):
-    length = 2.2 if is_preview else 4.0
+    length = 2.4 if is_preview else 5.2
     buf = [0.0] * int(SAMPLE_RATE * length)
-    # E5 - D#5 - E5 - D#5 - E5 - B4 - D5 - C5 - A4
-    notes = [
-        (0.00, 659.25, 0.2), (0.20, 622.25, 0.2), (0.40, 659.25, 0.2),
-        (0.60, 622.25, 0.2), (0.80, 659.25, 0.2), (1.00, 493.88, 0.2),
-        (1.20, 587.33, 0.2), (1.40, 523.25, 0.2), (1.60, 440.00, 0.6)
+    # Iconic Faded hook: F#4-F#4-F#4-A#4 | D#5-D#5-D#5-C#5 | A#4-A#4-A#4-A#4 | F4
+    melody = [
+        (0.00, 369.99, 0.30), (0.28, 369.99, 0.30), (0.56, 369.99, 0.30), (0.84, 466.16, 0.35),
+        (1.16, 622.25, 0.30), (1.44, 622.25, 0.30), (1.72, 622.25, 0.30), (2.00, 554.37, 0.40)
+    ]
+    chords = [
+        (0.00, 185.00), (0.28, 277.18), (0.56, 369.99), # F# major arpeggio
+        (1.16, 155.56), (1.44, 233.08), (1.72, 311.13)  # D#m arpeggio
     ]
     if not is_preview:
-        notes += [
-            (2.30, 261.63, 0.2), (2.50, 329.63, 0.2), (2.70, 440.00, 0.2), (2.90, 493.88, 0.5)
+        melody += [
+            (2.36, 466.16, 0.30), (2.64, 466.16, 0.30), (2.92, 466.16, 0.30), (3.20, 466.16, 0.35),
+            (3.52, 369.99, 0.30), (3.80, 369.99, 0.30), (4.08, 369.99, 0.30), (4.36, 349.23, 0.70)
         ]
-    for t, f, d in notes:
-        add_tone(buf, t, f, dur=d, vol=0.55, timbre='piano')
+        chords += [
+            (2.36, 123.47), (2.64, 185.00), (2.92, 246.94), # B major arpeggio
+            (3.52, 138.59), (3.80, 207.65), (4.08, 277.18)  # C# major arpeggio
+        ]
+    for t, f, d in melody:
+        add_tone(buf, t, f, dur=d + 0.18, vol=0.58, timbre='piano')
+    for t, cf in chords:
+        add_tone(buf, t, cf, dur=1.05, vol=0.36, timbre='piano')
     return buf
-TRACK_DEFINITIONS['INS002'] = ('Für Elise', track_fur_elise)
+TRACK_DEFINITIONS['INS002'] = ('Faded – Alan Walker', track_fur_elise)
 
 # 25. INS006 - Keyboard -> Faded – Alan Walker
 def track_faded(is_preview=False):
@@ -822,32 +862,42 @@ def track_phantom_of_the_opera(is_preview=False):
     return buf
 TRACK_DEFINITIONS['INS023'] = ('Phantom of the Opera', track_phantom_of_the_opera)
 
-# 28. INS011 - Tabla -> Taal Teentaal
+# 28. INS011 - Tabla -> Shape of You (Tabla & Acoustic Fusion)
 def track_taal_teentaal(is_preview=False):
-    length = 2.2 if is_preview else 4.2
+    step = 0.21
+    bars = 1 if is_preview else 2
+    length = 2.6 if is_preview else 5.6
     buf = [0.0] * int(SAMPLE_RATE * length)
-    # Dha - Dhin - Dhin - Dha
-    beats = [
-        (0.00, 'dha'), (0.35, 'dhin'), (0.70, 'dhin'), (1.05, 'dha'),
-        (1.45, 'dha'), (1.80, 'tin')
+    bar_dur = 12 * step
+
+    melody = [
+        (0, 277.18), (1.5, 329.63), (3, 277.18),
+        (4, 277.18), (5.5, 329.63), (7, 277.18),
+        (8, 311.13), (9.5, 277.18), (10.8, 246.94)
     ]
-    if not is_preview:
-        beats += [
-            (2.15, 'tin'), (2.50, 'ta'), (2.90, 'ta'), (3.25, 'dhin'), (3.60, 'dhin'), (3.95, 'dha')
-        ]
-    for t, stroke in beats:
-        if stroke == 'dha':
-            add_tabla_bayan(buf, t, vol=0.85)
-            add_tabla_dayan(buf, t, pitch=320.0, vol=0.65)
-        elif stroke == 'dhin':
-            add_tabla_bayan(buf, t, vol=0.6)
-            add_tabla_dayan(buf, t, pitch=320.0, vol=0.75)
-        elif stroke == 'tin':
-            add_tabla_dayan(buf, t, pitch=340.0, vol=0.65)
-        elif stroke == 'ta':
-            add_tabla_dayan(buf, t, pitch=420.0, vol=0.85)
+    tabla_pattern = [
+        (0, 'dha'), (1.5, 'tin'), (3, 'dhin'),
+        (4, 'dha'), (5.5, 'tin'), (7, 'dhin'),
+        (8, 'dha'), (9.5, 'ta'), (10.8, 'dhin')
+    ]
+    for b in range(bars):
+        off = b * bar_dur
+        for s_idx, f in melody:
+            add_tone(buf, off + s_idx * step, f, dur=0.35, vol=0.32, timbre='sitar')
+        for s_idx, stroke in tabla_pattern:
+            t = off + s_idx * step
+            if stroke == 'dha':
+                add_tabla_bayan(buf, t, vol=0.88)
+                add_tabla_dayan(buf, t, pitch=320.0, vol=0.72)
+            elif stroke == 'dhin':
+                add_tabla_bayan(buf, t, vol=0.65)
+                add_tabla_dayan(buf, t, pitch=320.0, vol=0.78)
+            elif stroke == 'tin':
+                add_tabla_dayan(buf, t, pitch=345.0, vol=0.68)
+            elif stroke == 'ta':
+                add_tabla_dayan(buf, t, pitch=425.0, vol=0.85)
     return buf
-TRACK_DEFINITIONS['INS011'] = ('Taal Teentaal', track_taal_teentaal)
+TRACK_DEFINITIONS['INS011'] = ('Shape of You (Tabla Remix)', track_taal_teentaal)
 
 # 29. INS012 - Mridangam -> Carnatic Thani Avarthanam
 def track_thani_avarthanam(is_preview=False):
@@ -991,11 +1041,11 @@ def generate_all():
 
     # Map ID to canonical audio filename
     for inst_id, (track_name, gen_fn) in TRACK_DEFINITIONS.items():
-        # 1. Save as track_{id}.wav
-        samples_full = gen_fn(is_preview=False)
+        # 1. Save as track_{id}.wav with rich studio reverb
+        samples_full = apply_reverb_and_normalize(gen_fn(is_preview=False))
         write_wav(f"track_{inst_id.lower()}.wav", samples_full)
 
-        samples_prev = gen_fn(is_preview=True)
+        samples_prev = apply_reverb_and_normalize(gen_fn(is_preview=True))
         write_wav(f"track_{inst_id.lower()}_preview.wav", samples_prev)
 
     # Also maintain compatibility by linking key names

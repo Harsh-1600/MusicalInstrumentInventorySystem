@@ -1035,7 +1035,7 @@ def customer_showcase_3d():
                 'quantity': int(db_item['quantity']),
                 'stock_label': db_item['stock_label'],
                 'stock_status': db_item['stock_status'],
-                'track_url': url_for('static', filename=f"audio/{track_file}.wav"),
+                'track_url': url_for('static', filename=f"audio/{track_file}.wav") + "?v=20261201_hits",
                 'detail_url': url_for('customer_instrument_detail', instrument_id=db_item['instrument_id']),
                 'checkout_url': url_for('customer_checkout_single', instrument_id=db_item['instrument_id']),
             }
@@ -1051,7 +1051,7 @@ def customer_showcase_3d():
                 'quantity': 0,
                 'stock_label': 'Check Store',
                 'stock_status': 'in_stock',
-                'track_url': url_for('static', filename=f"audio/{track_file}.wav"),
+                'track_url': url_for('static', filename=f"audio/{track_file}.wav") + "?v=20261201_hits",
                 'detail_url': url_for('customer_store'),
                 'checkout_url': url_for('customer_store'),
             }

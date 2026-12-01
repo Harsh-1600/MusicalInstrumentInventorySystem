@@ -42,23 +42,23 @@ const SoundCraftSynth = (function () {
         '102': { track: 'My Heart Will Go On', file: 'track_102' },
         '103': { track: 'Believer – Imagine Dragons', file: 'track_103' },
         '104': { track: 'River Flows in You', file: 'track_104' },
-        'INS001': { track: 'Hotel California', file: 'track_ins001' },
-        'INS002': { track: 'Für Elise', file: 'track_ins002' },
+        'INS001': { track: 'Shape of You – Ed Sheeran', file: 'track_ins001' },
+        'INS002': { track: 'Faded – Alan Walker', file: 'track_ins002' },
         'INS003': { track: 'Canon in D', file: 'track_ins003' },
-        'INS004': { track: 'In the End – Linkin Park', file: 'track_ins004' },
+        'INS004': { track: 'Believer – Imagine Dragons', file: 'track_ins004' },
         'INS005': { track: 'Titanic Flute Theme', file: 'track_ins005' },
         'INS006': { track: 'Faded – Alan Walker', file: 'track_ins006' },
         'INS007': { track: 'Somewhere Over the Rainbow', file: 'track_ins007' },
         'INS008': { track: 'Careless Whisper', file: 'track_ins008' },
         'INS009': { track: 'The Final Countdown', file: 'track_ins009' },
         'INS010': { track: 'The Swan', file: 'track_ins010' },
-        'INS011': { track: 'Taal Teentaal', file: 'track_ins011' },
+        'INS011': { track: 'Shape of You (Tabla Remix)', file: 'track_ins011' },
         'INS012': { track: 'Carnatic Thani Avarthanam', file: 'track_ins012' },
         'INS013': { track: 'Mozart Clarinet Concerto', file: 'track_ins013' },
         'INS014': { track: 'Once Upon a Time in the West', file: 'track_ins014' },
         'INS015': { track: 'Dueling Banjos', file: 'track_ins015' },
         'INS016': { track: 'Losing My Religion', file: 'track_ins016' },
-        'INS017': { track: "Sweet Child O' Mine", file: 'track_ins017' },
+        'INS017': { track: "Sweet Child O' Mine – Guns N' Roses", file: 'track_ins017' },
         'INS018': { track: 'Another One Bites the Dust', file: 'track_ins018' },
         'INS019': { track: 'African Drum Rhythm', file: 'track_ins019' },
         'INS020': { track: 'Oye Como Va', file: 'track_ins020' },
@@ -543,7 +543,7 @@ const SoundCraftSynth = (function () {
 
         const key = getAudioFileKey(category, instrumentName, instrumentId);
         const trackName = getTrackName(category, instrumentName, instrumentId);
-        const audioUrl = `/static/audio/${key}.wav?v=20261125_iconic_v4`;
+        const audioUrl = `/static/audio/${key}.wav?v=20261201_hits`;
 
         const visualizer = document.getElementById('soundVisualizer');
         if (visualizer) visualizer.classList.add('active');
@@ -657,7 +657,7 @@ const SoundCraftSynth = (function () {
 
         const key = getAudioFileKey(category, instrumentName, instrumentId);
         const trackName = getTrackName(category, instrumentName, instrumentId);
-        const audioUrl = `/static/audio/${key}_preview.wav?v=20261125_iconic_v4`;
+        const audioUrl = `/static/audio/${key}_preview.wav?v=20261201_hits`;
 
         if (buttonEl) {
             buttonEl.classList.add('playing-preview');
