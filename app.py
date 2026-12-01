@@ -1001,6 +1001,71 @@ def customer_store():
     )
 
 
+SHOWCASE_3D_CONFIG = [
+    ('guitar', 'INS001', 'Guitar', 'track_ins001'),
+    ('electric_guitar', 'INS017', 'Electric Guitar', 'track_ins017'),
+    ('piano', 'INS002', 'Piano', 'track_ins002'),
+    ('drum_kit', 'INS004', 'Drum Kit', 'track_ins004'),
+    ('tabla', 'INS011', 'Tabla', 'track_ins011'),
+]
+
+
+@app.route('/showcase-3d')
+def customer_showcase_3d():
+    """
+    Immersive Scroll-Scrubbed 3D Instrument Showcase Studio:
+    - Renders interactive Three.js procedural 3D models with 360-degree rotation
+      and exploded anatomy views synced with live inventory pricing, stock & audio.
+    """
+    requested_id = request.args.get('instrument', '').strip().upper()
+    initial_key = 'guitar'
+    showcase_inventory = {}
+
+    for model_key, ins_id, fallback_name, track_file in SHOWCASE_3D_CONFIG:
+        db_item = get_instrument_with_details(ins_id)
+        if db_item:
+            showcase_inventory[model_key] = {
+                'modelKey': model_key,
+                'instrument_id': db_item['instrument_id'],
+                'name': db_item['name'],
+                'brand': db_item['brand'],
+                'category': db_item['category'],
+                'price': float(db_item['price']),
+                'price_formatted': f"₹{float(db_item['price']):,.2f}",
+                'quantity': int(db_item['quantity']),
+                'stock_label': db_item['stock_label'],
+                'stock_status': db_item['stock_status'],
+                'track_url': url_for('static', filename=f"audio/{track_file}.wav"),
+                'detail_url': url_for('customer_instrument_detail', instrument_id=db_item['instrument_id']),
+                'checkout_url': url_for('customer_checkout_single', instrument_id=db_item['instrument_id']),
+            }
+        else:
+            showcase_inventory[model_key] = {
+                'modelKey': model_key,
+                'instrument_id': ins_id,
+                'name': fallback_name,
+                'brand': 'SoundCraft',
+                'category': 'Musical Instruments',
+                'price': 0.0,
+                'price_formatted': '₹0.00',
+                'quantity': 0,
+                'stock_label': 'Check Store',
+                'stock_status': 'in_stock',
+                'track_url': url_for('static', filename=f"audio/{track_file}.wav"),
+                'detail_url': url_for('customer_store'),
+                'checkout_url': url_for('customer_store'),
+            }
+
+        if requested_id and (requested_id == ins_id or requested_id.lower() == model_key):
+            initial_key = model_key
+
+    return render_template(
+        'customer/showcase_3d.html',
+        showcase_inventory=showcase_inventory,
+        initial_key=initial_key
+    )
+
+
 @app.route('/customer/instrument/<instrument_id>')
 @app.route('/instrument/<instrument_id>')
 def customer_instrument_detail(instrument_id):
@@ -1020,10 +1085,13 @@ def customer_instrument_detail(instrument_id):
     # Filter out current instrument and limit to 4
     related_instruments = [i for i in related_instruments if str(i['instrument_id']) != str(instrument_id)][:4]
 
+    has_3d_model = str(instrument_id).upper() in {item[1] for item in SHOWCASE_3D_CONFIG}
+
     return render_template(
         'customer/instrument_detail.html',
         instrument=instrument,
-        related_instruments=related_instruments
+        related_instruments=related_instruments,
+        has_3d_model=has_3d_model
     )
 
 

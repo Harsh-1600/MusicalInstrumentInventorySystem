@@ -35,6 +35,9 @@
 
             <!-- User Status & Actions -->
             <div class="customer-nav-actions">
+                <a href="{{ url_for('customer_showcase_3d') }}" class="btn-customer-portal-action" style="background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(217, 119, 6, 0.14)); border: 1px solid rgba(245, 158, 11, 0.55); color: #fde68a;" title="Explore Interactive 3D Models">
+                    <span>✨ 3D Studio</span>
+                </a>
                 <a href="{{ url_for('customer_cart') }}" class="btn-customer-cart" title="Shopping Cart">
                     <span class="cart-icon">🛒</span>
                     <span class="cart-label">Cart</span>
@@ -139,6 +142,7 @@
                 <h4 class="footer-heading">Store Navigation</h4>
                 <ul class="footer-links">
                     <li><a href="{{ url_for('customer_store') }}">Browse All Instruments</a></li>
+                    <li><a href="{{ url_for('customer_showcase_3d') }}">3D Instrument Studio</a></li>
                     <li><a href="{{ url_for('customer_login') }}">Customer Portal</a></li>
                     <li><a href="{{ url_for('customer_register') }}">Create Free Account</a></li>
                     <li><a href="{{ url_for('login') }}">Store Management Login</a></li>

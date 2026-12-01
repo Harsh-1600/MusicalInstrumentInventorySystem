@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SoundCraft 3D Studio Showcase — Interactive Instrument Explorer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }
+    }
+    </script>
+    <style>
+        :root {
+            --bg: #08090c;
+            --surface: rgba(16, 18, 24, 0.72);
+            --border: rgba(255, 255, 255, 0.12);
+            --accent: #f59e0b;
+            --text: #f8fafc;
+            --muted: rgba(248, 250, 252, 0.68);
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html { scroll-behavior: smooth; }
+        body {
+            background: radial-gradient(circle at 65% 35%, rgba(245, 158, 11, 0.08), transparent 55%), #08090c;
+            color: var(--text);
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+            line-height: 1.5;
+            user-select: none;
+        }
+        #canvas3dStage {
+            position: fixed;
+            inset: 0;
+            z-index: 1;
+            cursor: grab;
+        }
+        #canvas3dStage:active { cursor: grabbing; }
+
+        /* Ambient vignette overlay */
+        .vignette-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 2;
+            pointer-events: none;
+            background: radial-gradient(circle at center, transparent 45%, rgba(8, 9, 12, 0.75) 100%);
+        }
+
+        /* Top Navigation Bar */
+        .studio-navbar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 40;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 14px 28px;
+            background: rgba(8, 9, 12, 0.78);
+            backdrop-filter: blur(18px);
+            border-bottom: 1px solid var(--border);
+        }
+        .studio-brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            text-decoration: none;
+            color: #fff;
+        }
+        .studio-brand-title {
+            font-family: 'Space Grotesk', sans-serif;
+            font-weight: 700;
+            font-size: 1.05rem;
+            letter-spacing: 0.04em;
+        }
+        .studio-brand-sub {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.68rem;
+            color: var(--accent);
+            text-transform: uppercase;
+            letter-spacing: 0.14em;
+        }
+
+        .instrument-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+            background: rgba(255, 255, 255, 0.04);
+            padding: 4px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+        }
+        .tab-pill {
+            background: transparent;
+            border: none;
+            color: var(--muted);
+            font-family: 'Inter', sans-serif;
+            font-size: 0.8rem;
+            font-weight: 600;
+            padding: 7px 14px;
+            border-radius: 999px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .tab-pill:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+        .tab-pill.active {
+            background: var(--accent);
+            color: #09090b;
+            box-shadow: 0 0 18px rgba(245, 158, 11, 0.35);
+        }
+
+        .studio-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .btn-studio-audio {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid var(--border);
+            color: #fff;
+            font-size: 0.8rem;
+            font-weight: 600;
+            padding: 8px 14px;
+            border-radius: 999px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .btn-studio-audio:hover, .btn-studio-audio.playing {
+            border-color: var(--accent);
+            background: rgba(245, 158, 11, 0.16);
+            color: var(--accent);
+        }
+        .btn-back-store {
+            text-decoration: none;
+            color: #e2e8f0;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid var(--border);
+            padding: 8px 15px;
+            border-radius: 999px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            transition: all 0.2s ease;
+        }
+        .btn-back-store:hover { background: #fff; color: #09090b; }
+
+        /* Scroll Stage Indicator (Right Edge) */
+        .scroll-rail {
+            position: fixed;
+            right: 22px;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 30;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            align-items: flex-end;
+        }
+        .rail-dot-wrap {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            text-decoration: none;
+            color: rgba(255, 255, 255, 0.45);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.68rem;
+            text-transform: uppercase;
+            letter-spacing: 0.12em;
+            transition: color 0.2s;
+        }
+        .rail-dot-wrap.active { color: var(--accent); }
+        .rail-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            border: 1px solid currentColor;
+            transition: all 0.25s;
+        }
+        .rail-dot-wrap.active .rail-dot {
+            background: var(--accent);
+            box-shadow: 0 0 10px var(--accent);
+            transform: scale(1.25);
+        }
+
+        /* Scroll Storytelling Sections */
+        .story-sections {
+            position: relative;
+            z-index: 10;
+            pointer-events: none;
+        }
+        .story-section {
+            min-height: 100vh;
+            max-width: 1280px;
+            margin: 0 auto;
+            padding: 110px 32px 64px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            position: relative;
+        }
+        .interactive-block { pointer-events: auto; }
+
+        .eyebrow {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.78rem;
+            letter-spacing: 0.22em;
+            text-transform: uppercase;
+            color: var(--accent);
+            margin-bottom: 12px;
+        }
+        .hero-headline {
+            font-family: 'Cormorant Garamond', serif;
+            font-size: clamp(2.8rem, 6.2vw, 4.9rem);
+            font-weight: 700;
+            line-height: 1.03;
+            margin-bottom: 16px;
+            letter-spacing: -0.02em;
+            text-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+        }
+        .hero-subcopy {
+            max-width: 480px;
+            color: var(--muted);
+            font-size: 0.98rem;
+            line-height: 1.65;
+            margin-bottom: 24px;
+        }
+        .hero-meta-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 16px;
+            margin-bottom: 26px;
+        }
+        .live-price-tag {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 1.9rem;
+            font-weight: 700;
+            color: #fff;
+        }
+        .live-stock-pill {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.76rem;
+            padding: 6px 12px;
+            border-radius: 999px;
+            border: 1px solid rgba(52, 211, 153, 0.35);
+            background: rgba(16, 185, 129, 0.12);
+            color: #6ee7b7;
+        }
+        .live-stock-pill.low {
+            border-color: rgba(251, 191, 36, 0.4);
+            background: rgba(245, 158, 11, 0.14);
+            color: #fcd34d;
+        }
+        .live-stock-pill.out {
+            border-color: rgba(248, 113, 113, 0.4);
+            background: rgba(239, 68, 68, 0.14);
+            color: #fca5a5;
+        }
+
+        .cta-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        .btn-accent-solid {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: var(--accent);
+            color: #09090b;
+            font-weight: 700;
+            font-size: 0.9rem;
+            padding: 12px 24px;
+            border-radius: 999px;
+            text-decoration: none;
+            border: none;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .btn-accent-solid:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(245, 158, 11, 0.4); }
+
+        .btn-glass {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--border);
+            color: #fff;
+            font-weight: 600;
+            font-size: 0.88rem;
+            padding: 12px 22px;
+            border-radius: 999px;
+            text-decoration: none;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .btn-glass:hover { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.35); }
+
+        .orbit-hint {
+            margin-top: 24px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.74rem;
+            color: rgba(255, 255, 255, 0.5);
+            letter-spacing: 0.08em;
+        }
+
+        /* Glass Cards for Act 2 & 4 */
+        .glass-panel {
+            background: var(--surface);
+            backdrop-filter: blur(22px);
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            padding: 32px;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+        }
+        .glass-panel h2 {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: clamp(1.8rem, 3.6vw, 2.8rem);
+            line-height: 1.15;
+            margin-bottom: 12px;
+        }
+        .turntable-card { max-width: 440px; }
+
+        /* Anatomy Callouts */
+        .anatomy-header { max-width: 460px; margin-bottom: 24px; }
+        .callout-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+            gap: 14px;
+            margin-top: 24px;
+        }
+        .callout-pill {
+            background: rgba(8, 9, 12, 0.72);
+            backdrop-filter: blur(16px);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 16px 18px;
+            transition: transform 0.25s, border-color 0.25s;
+        }
+        .callout-pill:hover { transform: translateY(-3px); border-color: var(--accent); }
+        .callout-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 600;
+            font-size: 0.92rem;
+            margin-bottom: 4px;
+        }
+        .callout-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent);
+            flex-shrink: 0;
+        }
+        .callout-detail {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.74rem;
+            color: var(--muted);
+            padding-left: 16px;
+        }
+
+        /* Act 4 Specs */
+        .specs-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-top: 24px;
+        }
+        .spec-card {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            border-radius: 16px;
+            padding: 20px;
+        }
+        .spec-val {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 2rem;
+            font-weight: 700;
+            color: var(--accent);
+        }
+        .spec-label { font-weight: 600; margin-top: 4px; }
+        .spec-sub { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: var(--muted); margin-top: 4px; }
+
+        .specs-top-bar {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 20px;
+        }
+
+        /* Marquee Footer */
+        .studio-footer {
+            position: relative;
+            z-index: 20;
+            border-top: 1px solid var(--border);
+            background: rgba(8, 9, 12, 0.9);
+            padding: 14px 24px;
+            text-align: center;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.74rem;
+            color: var(--muted);
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+        }
+
+        @media (max-width: 900px) {
+            .studio-navbar { padding: 12px 16px; }
+            .scroll-rail { display: none; }
+            .story-section { padding: 100px 18px 48px; }
+        }
+    </style>
+</head>
+<body>
+    <!-- Fixed 3D Studio WebGL Canvas -->
+    <div id="canvas3dStage" aria-label="Interactive 3D Musical Instrument Canvas"></div>
+    <div class="vignette-overlay"></div>
+
+    <!-- Top Studio Switcher Navbar -->
+    <header class="studio-navbar no-orbit">
+        <a href="{{ url_for('customer_store') }}" class="studio-brand">
+            <span style="font-size:1.5rem;">🎵</span>
+            <div>
+                <div class="studio-brand-title">SoundCraft Studio 3D</div>
+                <div class="studio-brand-sub" id="navInstrumentId">INS001 · LIVE INVENTORY</div>
+            </div>
+        </a>
+
+        <div class="instrument-tabs" id="instrumentTabBar">
+            <button type="button" class="tab-pill" data-key="guitar">🎸 Acoustic Guitar</button>
+            <button type="button" class="tab-pill" data-key="electric_guitar">⚡ Electric Guitar</button>
+            <button type="button" class="tab-pill" data-key="piano">🎹 Grand Piano</button>
+            <button type="button" class="tab-pill" data-key="drum_kit">🥁 Drum Kit</button>
+            <button type="button" class="tab-pill" data-key="tabla">🪘 Classical Tabla</button>
+        </div>
+
+        <div class="studio-actions">
+            <button type="button" class="btn-studio-audio" id="btnToggleAudio">
+                <span id="audioBtnIcon">🔊</span>
+                <span id="audioBtnText">Play Studio Track</span>
+            </button>
+            <a href="{{ url_for('customer_store') }}" class="btn-back-store">← Back to Store</a>
+        </div>
+    </header>
+
+    <!-- Scroll Chapter Indicator -->
+    <nav class="scroll-rail no-orbit" id="scrollRail">
+        <a href="#act-hero" class="rail-dot-wrap active" data-act="0"><span>01 Overview</span><span class="rail-dot"></span></a>
+        <a href="#act-turntable" class="rail-dot-wrap" data-act="1"><span>02 360° Sculpt</span><span class="rail-dot"></span></a>
+        <a href="#act-anatomy" class="rail-dot-wrap" data-act="2"><span>03 Exploded</span><span class="rail-dot"></span></a>
+        <a href="#act-specs" class="rail-dot-wrap" data-act="3"><span>04 Specs &amp; Order</span><span class="rail-dot"></span></a>
+    </nav>
+
+    <!-- Storytelling Scroll Sections -->
+    <main class="story-sections">
+        <!-- ACT 1: HERO -->
+        <section id="act-hero" class="story-section">
+            <div class="interactive-block" style="max-width:540px;">
+                <div class="eyebrow" id="heroEyebrow">STRING SERIES · INS001</div>
+                <h1 class="hero-headline" id="heroHeadline">Pure Spruce Resonance.</h1>
+                <p class="hero-subcopy" id="heroSubcopy"></p>
+
+                <div class="hero-meta-row">
+                    <span class="live-price-tag" id="heroPrice">₹8,500.00</span>
+                    <span class="live-stock-pill" id="heroStockBadge">In Stock</span>
+                </div>
+
+                <div class="cta-row">
+                    <a href="#act-anatomy" class="btn-accent-solid">✨ Scroll for Exploded 3D View</a>
+                    <button type="button" class="btn-glass" id="btnHeroPlayAudio">🎧 Listen Live Audio Track</button>
+                </div>
+
+                <div class="orbit-hint">🖱️ DRAG ANYWHERE TO ROTATE 360° · SCROLL DOWN TO EXPLODE LAYERS</div>
+            </div>
+        </section>
+
+        <!-- ACT 2: 360 STUDIO TURNTABLE -->
+        <section id="act-turntable" class="story-section">
+            <div class="glass-panel turntable-card interactive-block">
+                <div class="eyebrow" id="turnBadge">360° STUDIO SCULPT</div>
+                <h2 id="turnTitle">Hand-Crafted Tonewood.</h2>
+                <p style="color:var(--muted); font-size:0.92rem; line-height:1.6;" id="turnDesc"></p>
+            </div>
+        </section>
+
+        <!-- ACT 3: EXPLODED ANATOMY -->
+        <section id="act-anatomy" class="story-section" style="justify-content:space-between;">
+            <div class="glass-panel anatomy-header interactive-block">
+                <div class="eyebrow" id="anatEyebrow">EXPLODED ANATOMY</div>
+                <h2 id="anatTitle">Tonewood, layer by layer.</h2>
+                <p style="color:var(--muted); font-size:0.9rem;" id="anatDesc"></p>
+            </div>
+
+            <div class="callout-grid interactive-block" id="calloutGrid"></div>
+        </section>
+
+        <!-- ACT 4: TECHNICAL SPECS & ORDER CTA -->
+        <section id="act-specs" class="story-section" style="justify-content:flex-end;">
+            <div class="glass-panel interactive-block">
+                <div class="specs-top-bar">
+                    <div>
+                        <div class="eyebrow">ACOUSTIC SPECIFICATIONS &amp; LIVE INVENTORY</div>
+                        <h2 id="specsTitle">Engineered for Stage &amp; Studio.</h2>
+                    </div>
+
+                    <div class="cta-row" style="align-items:center;">
+                        <div style="text-align:right; margin-right:8px;">
+                            <div style="font-family:'JetBrains Mono',monospace; font-size:0.7rem; color:var(--muted); text-transform:uppercase;" id="specsBrand">YAMAHA</div>
+                            <div style="font-family:'Space Grotesk',sans-serif; font-size:1.5rem; font-weight:700;" id="specsPrice">₹8,500.00</div>
+                        </div>
+                        <a href="#" class="btn-accent-solid" id="btnOrderNow">⚡ Order Now</a>
+                        <a href="#" class="btn-glass" id="btnViewFullDetails">📖 Details &amp; Uses</a>
+                    </div>
+                </div>
+
+                <div class="specs-grid" id="specsGrid"></div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="studio-footer">
+        SOUNDCRAFT MUSICAL INVENTORY SYSTEM &bull; REAL-TIME 3D WEBGL SHOWCASE &bull; 30+ UNIQUE INSTRUMENTS &amp; LIVE STOCK SYNC
+    </footer>
+
+    <script type="module">
+        import { SoundCraft3DStage, INSTRUMENT_SPECS } from "{{ url_for('static', filename='js/instrument_3d_studio.js') }}?v=20261201";
+
+        const INVENTORY_DATA = {{ showcase_inventory | tojson }};
+        const INITIAL_KEY = {{ initial_key | tojson }};
+
+        let activeKey = INITIAL_KEY;
+        let currentAudio = null;
+        let isPlayingAudio = false;
+
+        const stage = new SoundCraft3DStage(document.getElementById('canvas3dStage'), INITIAL_KEY);
+
+        function stopAudio() {
+            if (currentAudio) {
+                currentAudio.pause();
+                currentAudio.currentTime = 0;
+                currentAudio = null;
+            }
+            isPlayingAudio = false;
+            document.getElementById('btnToggleAudio').classList.remove('playing');
+            document.getElementById('audioBtnIcon').textContent = '🔊';
+            document.getElementById('audioBtnText').textContent = 'Play Studio Track';
+            document.getElementById('btnHeroPlayAudio').textContent = '🎧 Listen Live Audio Track';
+        }
+
+        function toggleAudio() {
+            if (isPlayingAudio) {
+                stopAudio();
+                return;
+            }
+            const dbItem = INVENTORY_DATA[activeKey];
+            if (!dbItem || !dbItem.track_url) return;
+
+            currentAudio = new Audio(dbItem.track_url);
+            currentAudio.play().then(() => {
+                isPlayingAudio = true;
+                document.getElementById('btnToggleAudio').classList.add('playing');
+                document.getElementById('audioBtnIcon').textContent = '⏸️';
+                document.getElementById('audioBtnText').textContent = `Playing ${dbItem.name}`;
+                document.getElementById('btnHeroPlayAudio').textContent = `⏸️ Stop ${dbItem.name} Track`;
+            }).catch(err => console.warn('Audio play blocked:', err));
+
+            currentAudio.onended = stopAudio;
+        }
+
+        function applyInstrumentUI(key) {
+            activeKey = key;
+            stopAudio();
+            stage.loadModel(key);
+
+            const spec = INSTRUMENT_SPECS[key];
+            const dbItem = INVENTORY_DATA[key];
+
+            // Update CSS accent color & subtle background tint
+            document.documentElement.style.setProperty('--accent', spec.accentHex);
+
+            // Tabs state
+            document.querySelectorAll('.tab-pill').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.key === key);
+            });
+
+            // Header & Hero
+            document.getElementById('navInstrumentId').textContent = `${dbItem.instrument_id} · ${dbItem.brand.toUpperCase()} · ${dbItem.name.toUpperCase()}`;
+            document.getElementById('heroEyebrow').textContent = `${dbItem.brand.toUpperCase()} · ${dbItem.instrument_id} · 3D INTERACTIVE`;
+            document.getElementById('heroHeadline').textContent = spec.headline;
+            document.getElementById('heroSubcopy').textContent = spec.subcopy;
+            document.getElementById('heroPrice').textContent = dbItem.price_formatted;
+
+            const stockBadge = document.getElementById('heroStockBadge');
+            stockBadge.textContent = dbItem.stock_label;
+            stockBadge.className = 'live-stock-pill';
+            if (dbItem.stock_status === 'low_stock') stockBadge.classList.add('low');
+            else if (dbItem.stock_status === 'out_of_stock') stockBadge.classList.add('out');
+
+            // Act 2 Turntable
+            document.getElementById('turnBadge').textContent = spec.badge;
+            document.getElementById('turnTitle').textContent = spec.turntableTitle;
+            document.getElementById('turnDesc').textContent = spec.turntableDesc;
+
+            // Act 3 Anatomy
+            document.getElementById('anatEyebrow').textContent = spec.anatomyEyebrow;
+            document.getElementById('anatTitle').textContent = spec.anatomyTitle;
+            document.getElementById('anatDesc').textContent = spec.anatomyDesc;
+
+            const calloutGrid = document.getElementById('calloutGrid');
+            calloutGrid.innerHTML = spec.callouts.map(c => `
+                <div class="callout-pill">
+                    <div class="callout-title"><span class="callout-dot"></span><span>${c.title}</span></div>
+                    <div class="callout-detail">${c.detail}</div>
+                </div>
+            `).join('');
+
+            // Act 4 Specs & Checkout
+            document.getElementById('specsTitle').textContent = spec.specsTitle;
+            document.getElementById('specsBrand').textContent = `${dbItem.brand} · ${dbItem.instrument_id}`;
+            document.getElementById('specsPrice').textContent = dbItem.price_formatted;
+
+            const orderBtn = document.getElementById('btnOrderNow');
+            if (dbItem.quantity > 0) {
+                orderBtn.href = dbItem.checkout_url;
+                orderBtn.textContent = `⚡ Order ${dbItem.name} Now`;
+                orderBtn.style.opacity = '1';
+                orderBtn.style.pointerEvents = 'auto';
+            } else {
+                orderBtn.href = dbItem.detail_url;
+                orderBtn.textContent = '❌ Out of Stock (Inquire)';
+            }
+            document.getElementById('btnViewFullDetails').href = dbItem.detail_url;
+
+            const specsGrid = document.getElementById('specsGrid');
+            specsGrid.innerHTML = spec.specs.map(s => `
+                <div class="spec-card">
+                    <div class="spec-val">${s.val}</div>
+                    <div class="spec-label">${s.label}</div>
+                    <div class="spec-sub">${s.sub}</div>
+                </div>
+            `).join('');
+        }
+
+        // Scroll sync handler
+        function onScrollSync() {
+            const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+            const progress = window.scrollY / maxScroll;
+            stage.setScrollProgress(progress);
+
+            const actIdx = Math.min(3, Math.floor(progress * 4));
+            document.querySelectorAll('.rail-dot-wrap').forEach((dot, idx) => {
+                dot.classList.toggle('active', idx === actIdx);
+            });
+        }
+
+        document.querySelectorAll('.tab-pill').forEach(btn => {
+            btn.addEventListener('click', () => {
+                applyInstrumentUI(btn.dataset.key);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            });
+        });
+
+        document.getElementById('btnToggleAudio').addEventListener('click', toggleAudio);
+        document.getElementById('btnHeroPlayAudio').addEventListener('click', toggleAudio);
+        window.addEventListener('scroll', onScrollSync, { passive: true });
+
+        // Initialize UI on chosen instrument
+        applyInstrumentUI(INITIAL_KEY);
+        onScrollSync();
+    </script>
+</body>
+</html>

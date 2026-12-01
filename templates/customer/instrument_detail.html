@@ -110,10 +110,15 @@
                 </div>
                 {% endif %}
 
-                <div class="detail-aux-actions">
+                <div class="detail-aux-actions" style="display:flex; flex-wrap:wrap; gap:10px;">
                     <a href="{{ url_for('customer_store') }}" class="btn btn-back-catalog">
                         <span>← Back to Catalog</span>
                     </a>
+                    {% if has_3d_model %}
+                    <a href="{{ url_for('customer_showcase_3d', instrument=instrument.instrument_id) }}" class="btn" style="background: linear-gradient(135deg, #0f172a, #1e293b); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.5); font-weight: 700; padding: 10px 18px; border-radius: 10px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
+                        <span>🌀 Inspect 3D Exploded View</span>
+                    </a>
+                    {% endif %}
                 </div>
             </div>
 
