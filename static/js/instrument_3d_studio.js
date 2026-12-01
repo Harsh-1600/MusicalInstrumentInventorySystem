@@ -1,6 +1,7 @@
 /**
- * SoundCraft 3D Musical Instrument Studio Engine
- * Powered by Three.js + Procedural PBR Meshes + Scroll-Scrubbed Turntable & Exploded Anatomy
+ * SoundCraft 3D Studio Engine — Photorealistic Luthier & Precision Hardware Edition
+ * Built with Three.js PBR Materials, Procedural Wood/Metal/Skin Bump & Roughness Maps,
+ * Sculpted Lathe & Bezier Geometries, Studio Lighting & Scroll-Scrubbed Exploded Views.
  */
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -10,234 +11,498 @@ function smoothStepRange(edge0, edge1, x) {
     return t * t * (3 - 2 * t);
 }
 
-function createLeatherTexture(primaryHex, secondaryHex) {
+/* ============================================================================
+ * PROCEDURAL HIGH-RES PBR TEXTURE GENERATORS (Wood Grain, Sunburst, Metal, Skin)
+ * ============================================================================ */
+
+function createWoodTextures(baseRgb, grainRgb, { vertical = true, ringContrast = 0.25, glossiness = 0.22 } = {}) {
+    const size = 512;
+    const diffCanvas = document.createElement('canvas');
+    const bumpCanvas = document.createElement('canvas');
+    diffCanvas.width = bumpCanvas.width = size;
+    diffCanvas.height = bumpCanvas.height = size;
+    const dCtx = diffCanvas.getContext('2d');
+    const bCtx = bumpCanvas.getContext('2d');
+
+    dCtx.fillStyle = baseRgb;
+    dCtx.fillRect(0, 0, size, size);
+    bCtx.fillStyle = '#808080';
+    bCtx.fillRect(0, 0, size, size);
+
+    // Subtle organic wood fibers & cathedral grain
+    for (let i = 0; i < 420; i++) {
+        const pos = Math.random() * size;
+        const width = 0.6 + Math.random() * 2.4;
+        const alpha = (0.04 + Math.random() * ringContrast).toFixed(3);
+        dCtx.strokeStyle = grainRgb.replace('ALPHA', alpha);
+        dCtx.lineWidth = width;
+
+        const bVal = Math.floor(110 + Math.random() * 40);
+        bCtx.strokeStyle = `rgba(${bVal},${bVal},${bVal},0.35)`;
+        bCtx.lineWidth = width;
+
+        dCtx.beginPath();
+        bCtx.beginPath();
+        if (vertical) {
+            dCtx.moveTo(pos, 0);
+            bCtx.moveTo(pos, 0);
+            const curve = (Math.random() - 0.5) * 18;
+            dCtx.bezierCurveTo(pos + curve, size * 0.33, pos - curve, size * 0.66, pos + (Math.random() - 0.5) * 6, size);
+            bCtx.bezierCurveTo(pos + curve, size * 0.33, pos - curve, size * 0.66, pos + (Math.random() - 0.5) * 6, size);
+        } else {
+            dCtx.moveTo(0, pos);
+            bCtx.moveTo(0, pos);
+            const curve = (Math.random() - 0.5) * 18;
+            dCtx.bezierCurveTo(size * 0.33, pos + curve, size * 0.66, pos - curve, size, pos);
+            bCtx.bezierCurveTo(size * 0.33, pos + curve, size * 0.66, pos - curve, size, pos);
+        }
+        dCtx.stroke();
+        bCtx.stroke();
+    }
+
+    const map = new THREE.CanvasTexture(diffCanvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+
+    const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+    bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+
+    return { map, bumpMap, roughness: glossiness };
+}
+
+function createSunburstTexture() {
+    const size = 512;
     const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 256;
+    canvas.width = canvas.height = size;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = primaryHex;
-    ctx.fillRect(0, 0, 256, 256);
-    ctx.strokeStyle = secondaryHex;
-    ctx.lineWidth = 2;
-    for (let i = 0; i < 256; i += 16) {
+
+    const grad = ctx.createRadialGradient(size * 0.5, size * 0.55, 35, size * 0.5, size * 0.52, size * 0.54);
+    grad.addColorStop(0.0, '#f59e0b');
+    grad.addColorStop(0.36, '#d97706');
+    grad.addColorStop(0.62, '#991b1b');
+    grad.addColorStop(0.84, '#2a0905');
+    grad.addColorStop(1.0, '#0c0503');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+
+    // Fine alder wood grain underneath lacquer
+    ctx.globalCompositeOperation = 'multiply';
+    for (let i = 0; i < 260; i++) {
+        const x = Math.random() * size;
+        ctx.strokeStyle = `rgba(120, 60, 20, ${(0.06 + Math.random() * 0.14).toFixed(2)})`;
+        ctx.lineWidth = 1 + Math.random() * 2;
         ctx.beginPath();
-        ctx.moveTo(i, 0);
-        ctx.lineTo(i + 8, 256);
+        ctx.moveTo(x, 0);
+        ctx.bezierCurveTo(x + 12, size * 0.3, x - 12, size * 0.7, x, size);
         ctx.stroke();
     }
+    ctx.globalCompositeOperation = 'source-over';
+
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
 }
 
-function createDrumBadgeTexture(title, sub) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 512;
-    const ctx = canvas.getContext('2d');
-    const grad = ctx.createRadialGradient(256, 256, 20, 256, 256, 250);
-    grad.addColorStop(0, '#fcfbf7');
-    grad.addColorStop(0.85, '#ebe5d5');
-    grad.addColorStop(1, '#c7bea8');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 512, 512);
+function createHammeredMetalTexture(baseHex, highlightHex) {
+    const size = 512;
+    const dCanvas = document.createElement('canvas');
+    const bCanvas = document.createElement('canvas');
+    dCanvas.width = bCanvas.width = size;
+    dCanvas.height = bCanvas.height = size;
+    const dCtx = dCanvas.getContext('2d');
+    const bCtx = bCanvas.getContext('2d');
 
-    ctx.strokeStyle = '#18181b';
-    ctx.lineWidth = 8;
+    dCtx.fillStyle = baseHex;
+    dCtx.fillRect(0, 0, size, size);
+    bCtx.fillStyle = '#808080';
+    bCtx.fillRect(0, 0, size, size);
+
+    for (let i = 0; i < 950; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const r = 4 + Math.random() * 11;
+        const g = bCtx.createRadialGradient(x, y, 1, x, y, r);
+        g.addColorStop(0, 'rgba(30,30,30,0.65)');
+        g.addColorStop(0.8, 'rgba(170,170,170,0.4)');
+        g.addColorStop(1, 'rgba(128,128,128,0)');
+        bCtx.fillStyle = g;
+        bCtx.beginPath();
+        bCtx.arc(x, y, r, 0, Math.PI * 2);
+        bCtx.fill();
+
+        dCtx.fillStyle = highlightHex;
+        dCtx.beginPath();
+        dCtx.arc(x - 1, y - 1, r * 0.55, 0, Math.PI * 2);
+        dCtx.fill();
+    }
+
+    const map = new THREE.CanvasTexture(dCanvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+
+    const bumpMap = new THREE.CanvasTexture(bCanvas);
+    bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+    return { map, bumpMap };
+}
+
+function createCymbalLatheTexture() {
+    const size = 512;
+    const canvas = document.createElement('canvas');
+    const bump = document.createElement('canvas');
+    canvas.width = bump.width = size;
+    canvas.height = bump.height = size;
+    const ctx = canvas.getContext('2d');
+    const bCtx = bump.getContext('2d');
+
+    const grad = ctx.createRadialGradient(256, 256, 15, 256, 256, 256);
+    grad.addColorStop(0, '#fde68a');
+    grad.addColorStop(0.25, '#d97706');
+    grad.addColorStop(0.7, '#b45309');
+    grad.addColorStop(1, '#f59e0b');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+
+    bCtx.fillStyle = '#808080';
+    bCtx.fillRect(0, 0, size, size);
+
+    // Fine tonal lathe grooves
+    for (let r = 18; r < 252; r += 3) {
+        ctx.strokeStyle = `rgba(255, 235, 175, ${(0.05 + (r % 6 === 0 ? 0.14 : 0.04)).toFixed(2)})`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(256, 256, r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        bCtx.strokeStyle = r % 6 === 0 ? '#a8a8a8' : '#585858';
+        bCtx.lineWidth = 1.2;
+        bCtx.beginPath();
+        bCtx.arc(256, 256, r, 0, Math.PI * 2);
+        bCtx.stroke();
+    }
+
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const bumpMap = new THREE.CanvasTexture(bump);
+    return { map, bumpMap };
+}
+
+function createTablaPudiTexture(offsetX = 0, syahiRadiusRatio = 0.38) {
+    const size = 512;
+    const canvas = document.createElement('canvas');
+    const bump = document.createElement('canvas');
+    canvas.width = bump.width = size;
+    canvas.height = bump.height = size;
+    const ctx = canvas.getContext('2d');
+    const bCtx = bump.getContext('2d');
+
+    // Warm natural goat-skin gradient
+    const skinGrad = ctx.createRadialGradient(256, 256, 40, 256, 256, 256);
+    skinGrad.addColorStop(0, '#f4ebd9');
+    skinGrad.addColorStop(0.78, '#e6d8bd');
+    skinGrad.addColorStop(0.86, '#cbb793');
+    skinGrad.addColorStop(1, '#a9916d');
+    ctx.fillStyle = skinGrad;
+    ctx.fillRect(0, 0, size, size);
+
+    bCtx.fillStyle = '#858585';
+    bCtx.fillRect(0, 0, size, size);
+
+    // Chanti outer rim ring
+    ctx.strokeStyle = 'rgba(130, 95, 58, 0.45)';
+    ctx.lineWidth = 14;
     ctx.beginPath();
-    ctx.arc(256, 256, 175, 0, Math.PI * 2);
+    ctx.arc(256, 256, 206, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.fillStyle = '#111827';
+    // Syahi layered iron-paste concentric center
+    const sx = 256 + offsetX * 256;
+    const sy = 256;
+    const sr = syahiRadiusRatio * 256;
+    const syahiGrad = ctx.createRadialGradient(sx, sy, 2, sx, sy, sr);
+    syahiGrad.addColorStop(0, '#0a0a0c');
+    syahiGrad.addColorStop(0.82, '#16161a');
+    syahiGrad.addColorStop(0.95, '#252329');
+    syahiGrad.addColorStop(1, 'rgba(30,28,32,0)');
+    ctx.fillStyle = syahiGrad;
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle concentric paste rings in bump & diffuse
+    for (let ring = 0.25; ring < 0.95; ring += 0.14) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr * ring, 0, Math.PI * 2);
+        ctx.stroke();
+
+        bCtx.strokeStyle = '#999';
+        bCtx.lineWidth = 3;
+        bCtx.beginPath();
+        bCtx.arc(sx, sy, sr * ring, 0, Math.PI * 2);
+        bCtx.stroke();
+    }
+
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const bumpMap = new THREE.CanvasTexture(bump);
+    return { map, bumpMap };
+}
+
+function createDrumResonantHeadTexture(title, subtitle) {
+    const size = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+
+    const grad = ctx.createRadialGradient(256, 256, 15, 256, 256, 256);
+    grad.addColorStop(0, '#18181b');
+    grad.addColorStop(0.85, '#09090b');
+    grad.addColorStop(1, '#020203');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.7)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(256, 256, 185, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Port hole graphic (mic hole)
+    ctx.fillStyle = '#000';
+    ctx.strokeStyle = '#d4af37';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(348, 336, 48, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#f8fafc';
     ctx.textAlign = 'center';
-    ctx.font = 'bold 48px Georgia, serif';
-    ctx.fillText(title, 256, 245);
-    ctx.fillStyle = '#b45309';
-    ctx.font = 'bold 22px monospace';
-    ctx.fillText(sub, 256, 290);
+    ctx.font = 'bold 46px Georgia, serif';
+    ctx.fillText(title, 256, 232);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 19px monospace';
+    ctx.fillText(subtitle, 256, 274);
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
 }
 
-/**
- * 1. Acoustic Guitar (INS001 - Yamaha)
- */
+/* ============================================================================
+ * 1. ACOUSTIC GUITAR (INS001 — Yamaha Master Luthier Dreadnought)
+ * ============================================================================ */
 function buildAcousticGuitar() {
     const root = new THREE.Group();
 
+    const spruceTex = createWoodTextures('#dfb070', 'rgba(135, 78, 28, ALPHA)', { vertical: true, ringContrast: 0.16, glossiness: 0.18 });
+    const mahoganyTex = createWoodTextures('#4e1b0f', 'rgba(24, 6, 3, ALPHA)', { vertical: true, ringContrast: 0.35, glossiness: 0.16 });
+    const rosewoodTex = createWoodTextures('#24120c', 'rgba(10, 4, 2, ALPHA)', { vertical: true, ringContrast: 0.3, glossiness: 0.38 });
+
     const spruceMat = new THREE.MeshPhysicalMaterial({
-        color: 0xdca560,
-        roughness: 0.24,
-        metalness: 0.05,
-        clearcoat: 0.9,
-        clearcoatRoughness: 0.12
+        map: spruceTex.map, bumpMap: spruceTex.bumpMap, bumpScale: 0.008,
+        roughness: 0.20, metalness: 0.02, clearcoat: 0.92, clearcoatRoughness: 0.08
     });
     const mahoganyMat = new THREE.MeshPhysicalMaterial({
-        color: 0x5c2314,
-        roughness: 0.28,
-        metalness: 0.06,
-        clearcoat: 0.85,
-        clearcoatRoughness: 0.14
+        map: mahoganyTex.map, bumpMap: mahoganyTex.bumpMap, bumpScale: 0.012,
+        roughness: 0.22, metalness: 0.03, clearcoat: 0.88, clearcoatRoughness: 0.10
     });
     const rosewoodMat = new THREE.MeshStandardMaterial({
-        color: 0x26130d,
-        roughness: 0.42,
-        metalness: 0.05
+        map: rosewoodTex.map, bumpMap: rosewoodTex.bumpMap, bumpScale: 0.01, roughness: 0.44
     });
-    const pickguardMat = new THREE.MeshPhysicalMaterial({
-        color: 0x3f100b,
-        roughness: 0.18,
-        clearcoat: 1.0
-    });
-    const chromeMat = new THREE.MeshStandardMaterial({
-        color: 0xe5e7eb,
-        roughness: 0.18,
-        metalness: 0.95
-    });
-    const stringMat = new THREE.MeshStandardMaterial({
-        color: 0xe0b46f,
-        roughness: 0.22,
-        metalness: 0.92
-    });
+    const bindingMat = new THREE.MeshPhysicalMaterial({ color: 0xfef3c7, roughness: 0.22, clearcoat: 0.7 });
+    const tortoiseMat = new THREE.MeshPhysicalMaterial({ color: 0x3b0b07, roughness: 0.14, clearcoat: 1.0, reflectivity: 0.9 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.14, metalness: 0.96 });
+    const brassStringMat = new THREE.MeshStandardMaterial({ color: 0xd9a05b, roughness: 0.18, metalness: 0.94 });
+    const steelStringMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.15, metalness: 0.96 });
+    const pearlMat = new THREE.MeshPhysicalMaterial({ color: 0xfafafa, roughness: 0.12, iridescence: 0.8, clearcoat: 1.0 });
 
-    // Dreadnought silhouette
     const bodyShape = new THREE.Shape();
-    bodyShape.moveTo(0, -1.25);
-    bodyShape.bezierCurveTo(0.85, -1.25, 1.02, -0.68, 0.78, -0.22);
-    bodyShape.bezierCurveTo(0.60, 0.08, 0.44, 0.14, 0.56, 0.42);
-    bodyShape.bezierCurveTo(0.72, 0.78, 0.52, 1.15, 0.14, 1.22);
+    bodyShape.moveTo(0, -1.26);
+    bodyShape.bezierCurveTo(0.86, -1.26, 1.04, -0.66, 0.78, -0.22);
+    bodyShape.bezierCurveTo(0.58, 0.08, 0.42, 0.16, 0.56, 0.44);
+    bodyShape.bezierCurveTo(0.73, 0.80, 0.50, 1.16, 0.14, 1.22);
     bodyShape.lineTo(-0.14, 1.22);
-    bodyShape.bezierCurveTo(-0.52, 1.15, -0.72, 0.78, -0.56, 0.42);
-    bodyShape.bezierCurveTo(-0.44, 0.14, -0.60, 0.08, -0.78, -0.22);
-    bodyShape.bezierCurveTo(-1.02, -0.68, -0.85, -1.25, 0, -1.25);
+    bodyShape.bezierCurveTo(-0.50, 1.16, -0.73, 0.80, -0.56, 0.44);
+    bodyShape.bezierCurveTo(-0.42, 0.16, -0.58, 0.08, -0.78, -0.22);
+    bodyShape.bezierCurveTo(-1.04, -0.66, -0.86, -1.26, 0, -1.26);
 
+    // Resonator Back & Sides
     const bodyBackGroup = new THREE.Group();
     const backGeo = new THREE.ExtrudeGeometry(bodyShape, {
-        depth: 0.34,
-        bevelEnabled: true,
-        bevelThickness: 0.03,
-        bevelSize: 0.025,
-        bevelSegments: 4
+        depth: 0.38, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.022, bevelSegments: 5, curveSegments: 48
     });
     backGeo.center();
     const backMesh = new THREE.Mesh(backGeo, mahoganyMat);
-    backMesh.position.z = -0.05;
+    backMesh.position.z = -0.06;
     bodyBackGroup.add(backMesh);
+
+    // Rear cream binding trim + endpin strap button
+    const endPin = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.022, 0.06, 16), chromeMat);
+    endPin.position.set(0, -1.29, -0.05);
+    bodyBackGroup.add(endPin);
     root.add(bodyBackGroup);
 
-    // Soundboard layer
+    // Spruce Soundboard + Binding + Rosette + Bridge
     const soundboardGroup = new THREE.Group();
     const topGeo = new THREE.ExtrudeGeometry(bodyShape, {
-        depth: 0.05,
-        bevelEnabled: true,
-        bevelThickness: 0.012,
-        bevelSize: 0.015,
-        bevelSegments: 3
+        depth: 0.045, bevelEnabled: true, bevelThickness: 0.014, bevelSize: 0.018, bevelSegments: 4, curveSegments: 48
     });
     topGeo.center();
     const topMesh = new THREE.Mesh(topGeo, spruceMat);
-    topMesh.position.z = 0.16;
+    topMesh.position.z = 0.17;
     soundboardGroup.add(topMesh);
 
-    // Soundhole dark interior + rosette ring
-    const holeMesh = new THREE.Mesh(
-        new THREE.CircleGeometry(0.28, 48),
-        new THREE.MeshBasicMaterial({ color: 0x0b0806 })
-    );
-    holeMesh.position.set(0, 0.25, 0.205);
-    soundboardGroup.add(holeMesh);
+    // Cream ABS Body Purfling Edge Outline
+    const edgePts = bodyShape.getPoints(96).map(p => new THREE.Vector3(p.x, p.y, 0.205));
+    const edgeCurve = new THREE.CatmullRomCurve3(edgePts, true);
+    const bindingTube = new THREE.Mesh(new THREE.TubeGeometry(edgeCurve, 120, 0.018, 8, true), bindingMat);
+    soundboardGroup.add(bindingTube);
 
-    const rosetteRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.29, 0.34, 48),
-        new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.3, metalness: 0.45 })
-    );
-    rosetteRing.position.set(0, 0.25, 0.207);
-    soundboardGroup.add(rosetteRing);
+    // Recessed Soundhole Cavity & Herringbone Rings
+    const holeCavity = new THREE.Mesh(new THREE.CircleGeometry(0.285, 64), new THREE.MeshBasicMaterial({ color: 0x070402 }));
+    holeCavity.position.set(0, 0.24, 0.207);
+    soundboardGroup.add(holeCavity);
 
-    // Pickguard tear shape
+    const innerLabel = new THREE.Mesh(
+        new THREE.CircleGeometry(0.18, 32),
+        new THREE.MeshBasicMaterial({ color: 0x1a120b })
+    );
+    innerLabel.position.set(0, 0.24, 0.206);
+    soundboardGroup.add(innerLabel);
+
+    [0.295, 0.325, 0.35].forEach((r, idx) => {
+        const ring = new THREE.Mesh(
+            new THREE.RingGeometry(r, r + (idx === 1 ? 0.018 : 0.009), 64),
+            idx === 1 ? pearlMat : bindingMat
+        );
+        ring.position.set(0, 0.24, 0.209);
+        soundboardGroup.add(ring);
+    });
+
+    // Sculpted Teardrop Pickguard
     const pgShape = new THREE.Shape();
-    pgShape.moveTo(0.18, 0.28);
-    pgShape.bezierCurveTo(0.45, 0.22, 0.56, -0.10, 0.40, -0.35);
-    pgShape.bezierCurveTo(0.26, -0.45, 0.18, -0.22, 0.24, -0.02);
-    pgShape.bezierCurveTo(0.28, 0.12, 0.25, 0.24, 0.18, 0.28);
+    pgShape.moveTo(0.22, 0.32);
+    pgShape.bezierCurveTo(0.46, 0.24, 0.62, -0.05, 0.44, -0.36);
+    pgShape.bezierCurveTo(0.32, -0.45, 0.21, -0.24, 0.27, -0.03);
+    pgShape.bezierCurveTo(0.31, 0.12, 0.29, 0.25, 0.22, 0.32);
     const pgMesh = new THREE.Mesh(
-        new THREE.ExtrudeGeometry(pgShape, { depth: 0.01, bevelEnabled: false }),
-        pickguardMat
+        new THREE.ExtrudeGeometry(pgShape, { depth: 0.008, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004 }),
+        tortoiseMat
     );
-    pgMesh.position.z = 0.202;
+    pgMesh.position.z = 0.206;
     soundboardGroup.add(pgMesh);
 
-    // Bridge & Saddle
-    const bridgeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.14, 0.055), rosewoodMat);
-    bridgeMesh.position.set(0, -0.58, 0.22);
-    soundboardGroup.add(bridgeMesh);
+    // Sculpted Rosewood Belly Bridge + Compensated Bone Saddle + 6 Bridge Pins
+    const bridgeWing = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.14, 0.048), rosewoodMat);
+    bridgeWing.position.set(0, -0.58, 0.22);
+    soundboardGroup.add(bridgeWing);
 
-    const saddleMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.42, 0.025, 0.03),
-        new THREE.MeshStandardMaterial({ color: 0xfef9c3, roughness: 0.2 })
-    );
-    saddleMesh.position.set(0, -0.55, 0.25);
-    soundboardGroup.add(saddleMesh);
+    const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.02, 0.038), bindingMat);
+    saddle.position.set(0, -0.54, 0.245);
+    saddle.rotation.z = -0.04;
+    soundboardGroup.add(saddle);
+
+    for (let i = 0; i < 6; i++) {
+        const x = -0.14 + i * 0.056;
+        const pin = new THREE.Mesh(new THREE.SphereGeometry(0.014, 12, 12), pearlMat);
+        pin.position.set(x, -0.60, 0.25);
+        soundboardGroup.add(pin);
+    }
     root.add(soundboardGroup);
 
-    // Neck & Fretboard Group
+    // Contoured Neck, Bound Fretboard, Inlays & Headstock
     const neckGroup = new THREE.Group();
-    const neckShaft = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.85, 0.08), mahoganyMat);
-    neckShaft.position.set(0, 1.75, 0.12);
-    neckGroup.add(neckShaft);
+    const neckGeo = new THREE.CylinderGeometry(0.115, 0.132, 1.85, 24, 1, false, 0, Math.PI);
+    neckGeo.rotateY(Math.PI / 2);
+    const neckBack = new THREE.Mesh(neckGeo, mahoganyMat);
+    neckBack.rotation.y = Math.PI / 2;
+    neckBack.position.set(0, 1.72, 0.15);
+    neckGroup.add(neckBack);
 
-    const fretboard = new THREE.Mesh(new THREE.BoxGeometry(0.25, 2.05, 0.035), rosewoodMat);
+    const fretboard = new THREE.Mesh(new THREE.BoxGeometry(0.245, 2.02, 0.032), rosewoodMat);
     fretboard.position.set(0, 1.65, 0.175);
     neckGroup.add(fretboard);
 
-    for (let f = 0; f < 16; f++) {
-        const yPos = 0.68 + f * 0.125;
-        const fret = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.245, 8), chromeMat);
+    const boneNut = new THREE.Mesh(new THREE.BoxGeometry(0.245, 0.026, 0.04), bindingMat);
+    boneNut.position.set(0, 2.66, 0.185);
+    neckGroup.add(boneNut);
+
+    const dotFrets = [2, 4, 6, 8, 11, 14];
+    for (let f = 0; f < 17; f++) {
+        const yPos = 0.68 + f * 0.118;
+        const fret = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.24, 10), chromeMat);
         fret.rotation.z = Math.PI / 2;
-        fret.position.set(0, yPos, 0.194);
+        fret.position.set(0, yPos, 0.193);
         neckGroup.add(fret);
+        if (dotFrets.includes(f)) {
+            if (f === 11) {
+                [-0.055, 0.055].forEach(dx => {
+                    const inlay = new THREE.Mesh(new THREE.CircleGeometry(0.014, 16), pearlMat);
+                    inlay.position.set(dx, yPos - 0.058, 0.192);
+                    neckGroup.add(inlay);
+                });
+            } else {
+                const inlay = new THREE.Mesh(new THREE.CircleGeometry(0.015, 16), pearlMat);
+                inlay.position.set(0, yPos - 0.058, 0.192);
+                neckGroup.add(inlay);
+            }
+        }
     }
 
-    // Headstock & Tuners
-    const headstock = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.44, 0.065), mahoganyMat);
-    headstock.position.set(0, 2.86, 0.08);
-    headstock.rotation.x = 0.14;
+    // Slanted Luthier Headstock + Die-Cast Tuning Machines
+    const headShape = new THREE.Shape();
+    headShape.moveTo(-0.12, 0);
+    headShape.lineTo(-0.17, 0.45);
+    headShape.quadraticCurveTo(0, 0.50, 0.17, 0.45);
+    headShape.lineTo(0.12, 0);
+    headShape.closePath();
+    const headstock = new THREE.Mesh(
+        new THREE.ExtrudeGeometry(headShape, { depth: 0.055, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.008 }),
+        rosewoodMat
+    );
+    headstock.position.set(0, 2.65, 0.13);
+    headstock.rotation.x = -0.18;
     neckGroup.add(headstock);
 
     for (let t = 0; t < 3; t++) {
-        const yP = 2.72 + t * 0.13;
+        const yP = 2.75 + t * 0.135;
         [-1, 1].forEach(side => {
-            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.09, 12), chromeMat);
-            post.rotation.x = Math.PI / 2;
-            post.position.set(side * 0.09, yP, 0.13);
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.07, 16), chromeMat);
+            post.rotation.x = Math.PI / 2 - 0.18;
+            post.position.set(side * 0.095, yP, 0.175 - t * 0.024);
             neckGroup.add(post);
 
-            const knob = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.04, 0.025), chromeMat);
-            knob.position.set(side * 0.21, yP, 0.08);
-            neckGroup.add(knob);
+            const washer = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.012, 16), chromeMat);
+            washer.rotation.x = Math.PI / 2 - 0.18;
+            washer.position.set(side * 0.095, yP, 0.185 - t * 0.024);
+            neckGroup.add(washer);
+
+            const button = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.044, 0.024), pearlMat);
+            button.position.set(side * 0.21, yP, 0.13 - t * 0.024);
+            neckGroup.add(button);
         });
     }
     root.add(neckGroup);
 
-    // 6 Strings Group
+    // 6 Individual Gauge Strings
     const stringsGroup = new THREE.Group();
     for (let s = 0; s < 6; s++) {
-        const xBottom = -0.14 + s * 0.056;
-        const xTop = -0.09 + s * 0.036;
-        const start = new THREE.Vector3(xBottom, -0.55, 0.255);
-        const end = new THREE.Vector3(xTop, 2.66, 0.20);
+        const xBot = -0.14 + s * 0.056;
+        const xTop = -0.092 + s * 0.0368;
+        const start = new THREE.Vector3(xBot, -0.54, 0.265);
+        const end = new THREE.Vector3(xTop, 2.66, 0.205);
         const dist = start.distanceTo(end);
-        const radius = 0.0065 - s * 0.0007;
-        const strMesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, dist, 8), stringMat);
-        strMesh.position.copy(start).add(end).multiplyScalar(0.5);
-        strMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), end.clone().sub(start).normalize());
-        stringsGroup.add(strMesh);
+        const radius = 0.0068 - s * 0.0008;
+        const mat = s < 4 ? brassStringMat : steelStringMat;
+        const wire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, dist, 10), mat);
+        wire.position.copy(start).add(end).multiplyScalar(0.5);
+        wire.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), end.clone().sub(start).normalize());
+        stringsGroup.add(wire);
     }
     root.add(stringsGroup);
 
-    // Shift center of visual mass down slightly so entire guitar fits viewport nicely
     const container = new THREE.Group();
     root.position.y = -0.78;
     root.scale.setScalar(0.95);
@@ -248,144 +513,187 @@ function buildAcousticGuitar() {
         setExplode: (t) => {
             const k = THREE.MathUtils.clamp(t, 0, 1);
             bodyBackGroup.position.z = -k * 0.65;
-            soundboardGroup.position.z = k * 0.55;
+            soundboardGroup.position.z = k * 0.52;
             stringsGroup.position.z = k * 1.15;
-            neckGroup.position.y = k * 0.55;
-            neckGroup.position.z = -k * 0.15;
+            neckGroup.position.y = k * 0.56;
+            neckGroup.position.z = -k * 0.14;
         },
         updateIdle: (elapsed) => {
-            stringsGroup.position.x = Math.sin(elapsed * 3.0) * 0.003;
+            stringsGroup.position.x = Math.sin(elapsed * 3.0) * 0.002;
         }
     };
 }
 
-/**
- * 2. Electric Guitar (INS017 - Fender Stratocaster Style)
- */
+/* ============================================================================
+ * 2. ELECTRIC GUITAR (INS017 — 3-Tone Sunburst Stratocaster Custom)
+ * ============================================================================ */
 function buildElectricGuitar() {
     const root = new THREE.Group();
 
-    const bodyGlossMat = new THREE.MeshPhysicalMaterial({
-        color: 0xdc2626,
-        roughness: 0.12,
-        metalness: 0.22,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.05
-    });
-    const pearlGuardMat = new THREE.MeshPhysicalMaterial({
-        color: 0xf8fafc,
-        roughness: 0.2,
-        clearcoat: 0.9
-    });
-    const mapleMat = new THREE.MeshStandardMaterial({
-        color: 0xe6be8a,
-        roughness: 0.35,
-        metalness: 0.04
-    });
-    const darkFretMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.45 });
-    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf3f4f6, roughness: 0.15, metalness: 0.96 });
+    const sunburstTex = createSunburstTexture();
+    const mapleTex = createWoodTextures('#e4be84', 'rgba(170, 118, 54, ALPHA)', { vertical: true, ringContrast: 0.15 });
+    const rosewoodTex = createWoodTextures('#2c1610', 'rgba(12, 4, 2, ALPHA)', { vertical: true, ringContrast: 0.28 });
 
-    // Double cutaway Strat shape
+    const bodyGlossMat = new THREE.MeshPhysicalMaterial({
+        map: sunburstTex, roughness: 0.09, metalness: 0.08, clearcoat: 1.0, clearcoatRoughness: 0.03
+    });
+    const guardMat = new THREE.MeshPhysicalMaterial({ color: 0xf4f1ea, roughness: 0.16, clearcoat: 0.85 });
+    const mapleMat = new THREE.MeshPhysicalMaterial({ map: mapleTex.map, bumpMap: mapleTex.bumpMap, bumpScale: 0.006, roughness: 0.25, clearcoat: 0.65 });
+    const roseMat = new THREE.MeshStandardMaterial({ map: rosewoodTex.map, bumpMap: rosewoodTex.bumpMap, bumpScale: 0.01, roughness: 0.42 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.12, metalness: 0.98 });
+    const creamPlastic = new THREE.MeshStandardMaterial({ color: 0xfef9e7, roughness: 0.32 });
+    const poleSteel = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.15, metalness: 0.96 });
+
+    // Strat Double-Cutaway Body
     const s = new THREE.Shape();
     s.moveTo(0, -1.18);
-    s.bezierCurveTo(0.75, -1.18, 0.85, -0.58, 0.65, -0.15);
-    s.bezierCurveTo(0.55, 0.12, 0.72, 0.55, 0.50, 0.76);
-    s.bezierCurveTo(0.36, 0.84, 0.28, 0.42, 0.16, 0.45);
+    s.bezierCurveTo(0.75, -1.18, 0.86, -0.58, 0.66, -0.15);
+    s.bezierCurveTo(0.56, 0.12, 0.72, 0.56, 0.50, 0.78);
+    s.bezierCurveTo(0.36, 0.86, 0.26, 0.42, 0.16, 0.45);
     s.lineTo(-0.16, 0.45);
-    s.bezierCurveTo(-0.24, 0.45, -0.35, 1.05, -0.56, 1.02);
-    s.bezierCurveTo(-0.74, 0.98, -0.60, 0.35, -0.68, -0.12);
+    s.bezierCurveTo(-0.24, 0.45, -0.35, 1.08, -0.56, 1.05);
+    s.bezierCurveTo(-0.74, 1.00, -0.60, 0.35, -0.68, -0.12);
     s.bezierCurveTo(-0.88, -0.58, -0.75, -1.18, 0, -1.18);
 
     const bodyGroup = new THREE.Group();
     const bodyGeo = new THREE.ExtrudeGeometry(s, {
-        depth: 0.24,
-        bevelEnabled: true,
-        bevelThickness: 0.035,
-        bevelSize: 0.03,
-        bevelSegments: 5
+        depth: 0.23, bevelEnabled: true, bevelThickness: 0.045, bevelSize: 0.04, bevelSegments: 6, curveSegments: 48
     });
     bodyGeo.center();
-    const bodyMesh = new THREE.Mesh(bodyGeo, bodyGlossMat);
-    bodyGroup.add(bodyMesh);
+    bodyGroup.add(new THREE.Mesh(bodyGeo, bodyGlossMat));
+
+    // Recessed Chrome Output Jack Boat
+    const jackBoat = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.16, 16), chromeMat);
+    jackBoat.rotation.z = 0.75;
+    jackBoat.position.set(0.45, -0.82, 0.15);
+    bodyGroup.add(jackBoat);
     root.add(bodyGroup);
 
-    // Pickguard & Electronics Group
+    // Sculpted Strat Pickguard + 3 Single Coils w/ Pole Pieces + Tremolo Bridge
     const electronicsGroup = new THREE.Group();
-    const guardMesh = new THREE.Mesh(new THREE.BoxGeometry(0.72, 1.08, 0.025), pearlGuardMat);
-    guardMesh.position.set(0.08, -0.14, 0.16);
+    const pgShape = new THREE.Shape();
+    pgShape.moveTo(-0.22, 0.42);
+    pgShape.bezierCurveTo(-0.36, 0.32, -0.35, -0.05, -0.25, -0.45);
+    pgShape.bezierCurveTo(-0.08, -0.56, 0.36, -0.88, 0.52, -0.70);
+    pgShape.bezierCurveTo(0.62, -0.50, 0.45, 0.10, 0.38, 0.42);
+    pgShape.bezierCurveTo(0.28, 0.52, -0.05, 0.46, -0.22, 0.42);
+    const guardMesh = new THREE.Mesh(
+        new THREE.ExtrudeGeometry(pgShape, { depth: 0.015, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.005 }),
+        guardMat
+    );
+    guardMesh.position.z = 0.165;
     electronicsGroup.add(guardMesh);
 
-    // 3 Single-coil pickups
-    const pickupOffsets = [0.22, -0.04, -0.30];
-    pickupOffsets.forEach((yOff, idx) => {
-        const pu = new THREE.Mesh(
-            new THREE.BoxGeometry(0.40, 0.10, 0.045),
-            new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.25 })
-        );
-        pu.position.set(0, yOff, 0.185);
-        if (idx === 2) pu.rotation.z = -0.18;
-        electronicsGroup.add(pu);
+    // 3 Single-Coil Pickups with 6 Alnico Pole Pieces each!
+    const puOffsets = [0.22, -0.04, -0.30];
+    puOffsets.forEach((yOff, idx) => {
+        const puGrp = new THREE.Group();
+        const cover = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.095, 0.042), creamPlastic);
+        puGrp.add(cover);
+        for (let p = 0; p < 6; p++) {
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.048, 12), poleSteel);
+            pole.rotation.x = Math.PI / 2;
+            pole.position.set(-0.145 + p * 0.058, 0, 0.003);
+            puGrp.add(pole);
+        }
+        puGrp.position.set(0, yOff, 0.195);
+        if (idx === 2) puGrp.rotation.z = -0.18;
+        electronicsGroup.add(puGrp);
     });
 
-    // Chrome Tremolo Bridge + Whammy Bar
-    const bridgePlate = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.22, 0.04), chromeMat);
+    // 6-Saddle Synchronized Chrome Tremolo Bridge + Whammy Bar
+    const bridgePlate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.24, 0.025), chromeMat);
     bridgePlate.position.set(0, -0.60, 0.175);
     electronicsGroup.add(bridgePlate);
 
-    const whammyArm = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.55, 10), chromeMat);
-    whammyArm.rotation.z = -0.55;
-    whammyArm.rotation.x = 0.25;
-    whammyArm.position.set(0.32, -0.76, 0.24);
-    electronicsGroup.add(whammyArm);
+    for (let sd = 0; sd < 6; sd++) {
+        const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.10, 0.035), chromeMat);
+        saddle.position.set(-0.15 + sd * 0.06, -0.56, 0.20);
+        electronicsGroup.add(saddle);
+    }
 
-    // 3 Control Knobs
+    const whammy = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.56, 12), chromeMat);
+    whammy.rotation.z = -0.52;
+    whammy.rotation.x = 0.22;
+    whammy.position.set(0.32, -0.75, 0.25);
+    electronicsGroup.add(whammy);
+
+    const whammyTip = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.018, 0.12, 12), creamPlastic);
+    whammyTip.rotation.z = -0.52;
+    whammyTip.rotation.x = 0.22;
+    whammyTip.position.set(0.46, -0.98, 0.30);
+    electronicsGroup.add(whammyTip);
+
+    // 3 Strat Top-Hat Knobs + 5-Way Blade Switch
     for (let k = 0; k < 3; k++) {
-        const knob = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.055, 0.06, 0.06, 20),
-            new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2 })
-        );
+        const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.058, 0.058, 24), creamPlastic);
         knob.rotation.x = Math.PI / 2;
-        knob.position.set(0.28 + k * 0.07, -0.35 - k * 0.14, 0.19);
+        knob.position.set(0.28 + k * 0.068, -0.34 - k * 0.145, 0.20);
         electronicsGroup.add(knob);
     }
+    const switchTip = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.06, 0.065), creamPlastic);
+    switchTip.position.set(0.35, -0.66, 0.205);
+    switchTip.rotation.z = 0.35;
+    electronicsGroup.add(switchTip);
     root.add(electronicsGroup);
 
-    // Neck & Fretboard Group
+    // Neck & Contoured 6-Inline Strat Headstock
     const neckGroup = new THREE.Group();
-    const neckShaft = new THREE.Mesh(new THREE.BoxGeometry(0.23, 2.05, 0.075), mapleMat);
-    neckShaft.position.set(0, 1.50, 0.09);
-    neckGroup.add(neckShaft);
+    const neckBackGeo = new THREE.CylinderGeometry(0.11, 0.125, 2.02, 24, 1, false, 0, Math.PI);
+    neckBackGeo.rotateY(Math.PI / 2);
+    const neckBack = new THREE.Mesh(neckBackGeo, mapleMat);
+    neckBack.rotation.y = Math.PI / 2;
+    neckBack.position.set(0, 1.48, 0.12);
+    neckGroup.add(neckBack);
 
-    const fretboard = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.98, 0.032), darkFretMat);
+    const fretboard = new THREE.Mesh(new THREE.BoxGeometry(0.238, 1.98, 0.032), roseMat);
     fretboard.position.set(0, 1.48, 0.145);
     neckGroup.add(fretboard);
 
-    for (let f = 0; f < 18; f++) {
-        const fret = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.235, 8), chromeMat);
+    const dotFrets = [2, 4, 6, 8, 11, 14, 16];
+    for (let f = 0; f < 19; f++) {
+        const yP = 0.56 + f * 0.104;
+        const fret = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.234, 10), chromeMat);
         fret.rotation.z = Math.PI / 2;
-        fret.position.set(0, 0.56 + f * 0.105, 0.163);
+        fret.position.set(0, yP, 0.163);
         neckGroup.add(fret);
+        if (dotFrets.includes(f)) {
+            const dot = new THREE.Mesh(new THREE.CircleGeometry(0.013, 14), creamPlastic);
+            dot.position.set(0, yP - 0.05, 0.162);
+            neckGroup.add(dot);
+        }
     }
 
-    const headstock = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.52, 0.06), mapleMat);
-    headstock.position.set(0.05, 2.75, 0.09);
-    headstock.rotation.z = -0.10;
+    const headShape = new THREE.Shape();
+    headShape.moveTo(-0.11, 0);
+    headShape.lineTo(-0.15, 0.58);
+    headShape.bezierCurveTo(-0.08, 0.72, 0.14, 0.70, 0.18, 0.50);
+    headShape.bezierCurveTo(0.14, 0.34, 0.10, 0.18, 0.11, 0);
+    headShape.closePath();
+    const headstock = new THREE.Mesh(
+        new THREE.ExtrudeGeometry(headShape, { depth: 0.055, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008 }),
+        mapleMat
+    );
+    headstock.position.set(0, 2.48, 0.09);
     neckGroup.add(headstock);
 
     for (let t = 0; t < 6; t++) {
-        const peg = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.08, 12), chromeMat);
-        peg.position.set(-0.15, 2.55 + t * 0.08, 0.09);
-        peg.rotation.z = Math.PI / 2;
-        neckGroup.add(peg);
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.08, 12), chromeMat);
+        post.rotation.x = Math.PI / 2;
+        post.position.set(-0.09, 2.58 + t * 0.085, 0.14);
+        neckGroup.add(post);
+
+        const tuner = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.04, 12), chromeMat);
+        tuner.position.set(-0.17, 2.58 + t * 0.085, 0.115);
+        tuner.rotation.z = Math.PI / 2;
+        neckGroup.add(tuner);
     }
     root.add(neckGroup);
 
-    // Strings
     const stringsGroup = new THREE.Group();
     for (let i = 0; i < 6; i++) {
-        const x = -0.095 + i * 0.038;
-        const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 3.10, 8), chromeMat);
-        wire.position.set(x, 0.96, 0.195);
+        const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.0052 - i * 0.0005, 0.0052 - i * 0.0005, 3.08, 8), chromeMat);
+        wire.position.set(-0.092 + i * 0.0368, 0.96, 0.21);
         stringsGroup.add(wire);
     }
     root.add(stringsGroup);
@@ -398,148 +706,171 @@ function buildElectricGuitar() {
         group: container,
         setExplode: (t) => {
             const k = THREE.MathUtils.clamp(t, 0, 1);
-            bodyGroup.position.z = -k * 0.45;
+            bodyGroup.position.z = -k * 0.48;
             electronicsGroup.position.z = k * 0.72;
             stringsGroup.position.z = k * 1.25;
             neckGroup.position.y = k * 0.62;
         },
         updateIdle: (elapsed) => {
-            whammyArm.rotation.z = -0.55 + Math.sin(elapsed * 2.2) * 0.05;
+            whammy.rotation.z = -0.52 + Math.sin(elapsed * 2.0) * 0.04;
         }
     };
 }
 
-/**
- * 3. Concert Grand Piano (INS002 - Casio)
- */
+/* ============================================================================
+ * 3. CONCERT GRAND PIANO (INS002 — Ebony Polyester & Overstrung Golden Harp)
+ * ============================================================================ */
 function buildGrandPiano() {
     const root = new THREE.Group();
 
-    const ebonyLacquerMat = new THREE.MeshPhysicalMaterial({
-        color: 0x0d0e12,
-        roughness: 0.08,
-        metalness: 0.15,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.04
+    const spruceTex = createWoodTextures('#d4a35e', 'rgba(130, 80, 32, ALPHA)', { vertical: false, ringContrast: 0.2 });
+    const lacquerMat = new THREE.MeshPhysicalMaterial({
+        color: 0x0b0c10, roughness: 0.06, metalness: 0.12, clearcoat: 1.0, clearcoatRoughness: 0.02
     });
-    const goldHarpMat = new THREE.MeshStandardMaterial({
-        color: 0xd9a74a,
-        roughness: 0.25,
-        metalness: 0.88
-    });
-    const brassMat = new THREE.MeshStandardMaterial({
-        color: 0xfbbf24,
-        roughness: 0.22,
-        metalness: 0.92
-    });
-    const ivoryMat = new THREE.MeshStandardMaterial({ color: 0xfdfcf5, roughness: 0.22 });
-    const blackKeyMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.35 });
+    const goldHarpMat = new THREE.MeshStandardMaterial({ color: 0xd4a448, roughness: 0.24, metalness: 0.90 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.18, metalness: 0.95 });
+    const copperMat = new THREE.MeshStandardMaterial({ color: 0xb86535, roughness: 0.22, metalness: 0.92 });
+    const feltMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.92 });
+    const soundboardMat = new THREE.MeshStandardMaterial({ map: spruceTex.map, bumpMap: spruceTex.bumpMap, bumpScale: 0.008, roughness: 0.35 });
+    const ivoryMat = new THREE.MeshPhysicalMaterial({ color: 0xfefdf7, roughness: 0.18, clearcoat: 0.6 });
+    const ebonyKeyMat = new THREE.MeshPhysicalMaterial({ color: 0x101012, roughness: 0.25, clearcoat: 0.5 });
 
-    // Wing shape for cabinet
     const wingShape = new THREE.Shape();
     wingShape.moveTo(-1.15, -1.05);
     wingShape.lineTo(1.15, -1.05);
     wingShape.lineTo(1.15, 0.15);
-    wingShape.bezierCurveTo(1.15, 0.95, 0.45, 1.45, -0.35, 1.38);
-    wingShape.bezierCurveTo(-0.95, 1.32, -1.15, 0.65, -1.15, 0.0);
+    wingShape.bezierCurveTo(1.15, 0.96, 0.44, 1.46, -0.36, 1.38);
+    wingShape.bezierCurveTo(-0.96, 1.32, -1.15, 0.64, -1.15, 0.0);
     wingShape.closePath();
 
+    // Rim & Soundboard & Legs
     const cabinetGroup = new THREE.Group();
     const rimGeo = new THREE.ExtrudeGeometry(wingShape, {
-        depth: 0.42,
-        bevelEnabled: true,
-        bevelThickness: 0.03,
-        bevelSize: 0.02,
-        bevelSegments: 4
+        depth: 0.42, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.02, bevelSegments: 4, curveSegments: 48
     });
     rimGeo.rotateX(Math.PI / 2);
-    const cabinetMesh = new THREE.Mesh(rimGeo, ebonyLacquerMat);
-    cabinetMesh.position.y = 0.22;
+    const cabinetMesh = new THREE.Mesh(rimGeo, lacquerMat);
+    cabinetMesh.position.y = 0.20;
     cabinetGroup.add(cabinetMesh);
 
-    // 3 Legs + Pedal Lyre
+    const soundboardFloor = new THREE.Mesh(
+        new THREE.ExtrudeGeometry(wingShape, { depth: 0.03, bevelEnabled: false }),
+        soundboardMat
+    );
+    soundboardFloor.rotation.x = Math.PI / 2;
+    soundboardFloor.scale.set(0.92, 0.92, 1);
+    soundboardFloor.position.set(0, 0.23, -0.02);
+    cabinetGroup.add(soundboardFloor);
+
+    // Fluted Tapered Legs with Brass Ferrules & Casters
     const legCoords = [[-0.95, 0.88], [0.95, 0.88], [-0.45, -1.12]];
     legCoords.forEach(([lx, lz]) => {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.05, 1.05, 16), ebonyLacquerMat);
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.048, 1.05, 16), lacquerMat);
         leg.position.set(lx, -0.68, lz);
         cabinetGroup.add(leg);
-        const caster = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 12), brassMat);
-        caster.position.set(lx, -1.22, lz);
-        cabinetGroup.add(caster);
+        const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.052, 0.10, 16), brassMat);
+        ferrule.position.set(lx, -1.16, lz);
+        cabinetGroup.add(ferrule);
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.03, 16), brassMat);
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(lx, -1.24, lz);
+        cabinetGroup.add(wheel);
     });
 
-    const lyrePole = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.95, 0.08), ebonyLacquerMat);
-    lyrePole.position.set(0, -0.68, 0.82);
-    cabinetGroup.add(lyrePole);
-    for (let p = -1; p <= 1; p++) {
-        const pedal = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.18), brassMat);
-        pedal.position.set(p * 0.08, -1.15, 0.92);
-        cabinetGroup.add(pedal);
-    }
+    const lyre = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.94, 0.07), lacquerMat);
+    lyre.position.set(0, -0.68, 0.82);
+    cabinetGroup.add(lyre);
+    [-0.085, 0, 0.085].forEach(px => {
+        const ped = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.025, 0.20), brassMat);
+        ped.position.set(px, -1.16, 0.94);
+        cabinetGroup.add(ped);
+    });
     root.add(cabinetGroup);
 
-    // Golden Cast-Iron Harp & Strings
+    // Golden Cast-Iron Harp Frame + Overstrung Copper Bass Strings + Crimson Felt Dampers
     const harpGroup = new THREE.Group();
-    const harpPlate = new THREE.Mesh(
-        new THREE.ExtrudeGeometry(wingShape, { depth: 0.06, bevelEnabled: false }),
-        goldHarpMat
-    );
-    harpPlate.rotation.x = Math.PI / 2;
-    harpPlate.scale.set(0.86, 0.86, 1);
-    harpPlate.position.set(0, 0.26, -0.06);
-    harpGroup.add(harpPlate);
+    const plate = new THREE.Mesh(new THREE.ExtrudeGeometry(wingShape, { depth: 0.04, bevelEnabled: false }), goldHarpMat);
+    plate.rotation.x = Math.PI / 2;
+    plate.scale.set(0.86, 0.86, 1);
+    plate.position.set(0, 0.255, -0.05);
+    harpGroup.add(plate);
 
-    for (let i = 0; i < 16; i++) {
-        const x = -0.85 + i * 0.11;
-        const len = 1.65 - (i / 16) * 0.6;
-        const str = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, len, 6), brassMat);
+    // Steel Treble Strings
+    for (let i = 0; i < 18; i++) {
+        const x = -0.82 + i * 0.095;
+        const len = 1.65 - (i / 18) * 0.68;
+        const str = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, len, 6), brassMat);
         str.rotation.x = Math.PI / 2;
-        str.position.set(x, 0.30, -len * 0.32 + 0.45);
+        str.position.set(x, 0.285, -len * 0.34 + 0.42);
         harpGroup.add(str);
     }
+    // Diagonal Overstrung Copper Bass Strings
+    for (let b = 0; b < 8; b++) {
+        const start = new THREE.Vector3(-0.92 + b * 0.045, 0.305, 0.52);
+        const end = new THREE.Vector3(0.05 + b * 0.055, 0.305, -0.92 + b * 0.04);
+        const dist = start.distanceTo(end);
+        const bassStr = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, dist, 8), copperMat);
+        bassStr.position.copy(start).add(end).multiplyScalar(0.5);
+        bassStr.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), end.clone().sub(start).normalize());
+        harpGroup.add(bassStr);
+    }
+    // Red Felt Damper Strip + Music Desk
+    const feltStrip = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.035, 0.09), feltMat);
+    feltStrip.position.set(0, 0.295, 0.62);
+    harpGroup.add(feltStrip);
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.42, 0.025), lacquerMat);
+    desk.position.set(0, 0.46, 0.72);
+    desk.rotation.x = -0.32;
+    harpGroup.add(desk);
     root.add(harpGroup);
 
-    // 88-Key Keybed
+    // 88-Key Realistic Keybed (Beveled Key Fronts + Cheek Blocks + Fallboard Gold Strip)
     const keybedGroup = new THREE.Group();
-    const keyShelf = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.14, 0.54), ebonyLacquerMat);
-    keyShelf.position.set(0, 0.02, 1.15);
-    keybedGroup.add(keyShelf);
+    const keyBed = new THREE.Mesh(new THREE.BoxGeometry(2.30, 0.14, 0.56), lacquerMat);
+    keyBed.position.set(0, 0.02, 1.15);
+    keybedGroup.add(keyBed);
 
-    const numWhite = 28;
-    const keyW = 2.08 / numWhite;
+    [-1.10, 1.10].forEach(cx => {
+        const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.12, 0.54), lacquerMat);
+        cheek.position.set(cx, 0.12, 1.16);
+        keybedGroup.add(cheek);
+    });
+
+    const goldLogoStrip = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.015, 0.01), brassMat);
+    goldLogoStrip.position.set(0, 0.165, 0.90);
+    keybedGroup.add(goldLogoStrip);
+
+    const numWhite = 32;
+    const keyW = 2.06 / numWhite;
     for (let k = 0; k < numWhite; k++) {
-        const x = -1.04 + (k + 0.5) * keyW;
-        const wKey = new THREE.Mesh(new THREE.BoxGeometry(keyW * 0.88, 0.05, 0.36), ivoryMat);
+        const x = -1.03 + (k + 0.5) * keyW;
+        const wKey = new THREE.Mesh(new THREE.BoxGeometry(keyW * 0.87, 0.05, 0.38), ivoryMat);
         wKey.position.set(x, 0.11, 1.22);
         keybedGroup.add(wKey);
 
         if (k % 7 !== 2 && k % 7 !== 6 && k < numWhite - 1) {
-            const bKey = new THREE.Mesh(new THREE.BoxGeometry(keyW * 0.55, 0.06, 0.22), blackKeyMat);
+            const bKey = new THREE.Mesh(new THREE.BoxGeometry(keyW * 0.54, 0.065, 0.23), ebonyKeyMat);
             bKey.position.set(x + keyW * 0.5, 0.145, 1.13);
             keybedGroup.add(bKey);
         }
     }
     root.add(keybedGroup);
 
-    // Angled Hinged Lid
+    // Hinged Gloss Wing Lid + Brass Prop Stick
     const lidGroup = new THREE.Group();
     const lidGeo = new THREE.ExtrudeGeometry(wingShape, {
-        depth: 0.045,
-        bevelEnabled: true,
-        bevelThickness: 0.015,
-        bevelSize: 0.015,
-        bevelSegments: 3
+        depth: 0.042, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 4, curveSegments: 48
     });
     lidGeo.rotateX(Math.PI / 2);
     const lidPivot = new THREE.Group();
-    lidPivot.position.set(-1.12, 0.26, 0);
-    const lidMesh = new THREE.Mesh(lidGeo, ebonyLacquerMat);
+    lidPivot.position.set(-1.12, 0.24, 0);
+    const lidMesh = new THREE.Mesh(lidGeo, lacquerMat);
     lidMesh.position.set(1.12, 0, 0);
     lidPivot.add(lidMesh);
-    lidPivot.rotation.z = 0.42;
+    lidPivot.rotation.z = 0.44;
     lidGroup.add(lidPivot);
 
-    const propStick = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.92, 10), brassMat);
+    const propStick = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.015, 0.98, 12), brassMat);
     propStick.position.set(0.75, 0.65, 0.25);
     propStick.rotation.z = -0.25;
     lidGroup.add(propStick);
@@ -551,117 +882,173 @@ function buildGrandPiano() {
         group: root,
         setExplode: (t) => {
             const k = THREE.MathUtils.clamp(t, 0, 1);
-            lidGroup.position.y = k * 0.95;
-            harpGroup.position.y = k * 0.45;
+            lidGroup.position.y = k * 0.98;
+            harpGroup.position.y = k * 0.48;
             keybedGroup.position.z = k * 0.85;
-            cabinetGroup.position.y = -k * 0.25;
+            cabinetGroup.position.y = -k * 0.26;
         },
         updateIdle: (elapsed) => {
-            lidPivot.rotation.z = 0.42 + Math.sin(elapsed * 1.2) * 0.025;
+            lidPivot.rotation.z = 0.44 + Math.sin(elapsed * 1.1) * 0.02;
         }
     };
 }
 
-/**
- * 4. Studio Drum Kit (INS004 - Pearl)
- */
+/* ============================================================================
+ * 4. STUDIO DRUM KIT (INS004 — Pearl Midnight Burst Shell Pack w/ Lugs & Cymbals)
+ * ============================================================================ */
 function buildDrumKit() {
     const root = new THREE.Group();
 
-    const shellMat = new THREE.MeshPhysicalMaterial({
-        color: 0x0f172a,
-        roughness: 0.14,
-        metalness: 0.65,
-        clearcoat: 1.0
-    });
-    const chromeMat = new THREE.MeshStandardMaterial({
-        color: 0xe2e8f0,
-        roughness: 0.16,
-        metalness: 0.96
-    });
-    const brassCymbalMat = new THREE.MeshStandardMaterial({
-        color: 0xeab308,
-        roughness: 0.22,
-        metalness: 0.92,
-        side: THREE.DoubleSide
-    });
-    const drumHeadTex = createDrumBadgeTexture('SOUNDCRAFT', 'PRO SHELL KIT');
-    const headMat = new THREE.MeshStandardMaterial({ map: drumHeadTex, roughness: 0.55 });
-    const batterHeadMat = new THREE.MeshStandardMaterial({ color: 0xfefce8, roughness: 0.55 });
+    const shellTex = createWoodTextures('#0f172a', 'rgba(56, 189, 248, ALPHA)', { vertical: false, ringContrast: 0.14 });
+    const cymbalTex = createCymbalLatheTexture();
+    const resHeadTex = createDrumResonantHeadTexture('SOUNDCRAFT', 'CUSTOM BIRCH SHELLS');
 
-    // Kick Drum Group
+    const shellMat = new THREE.MeshPhysicalMaterial({
+        map: shellTex.map, bumpMap: shellTex.bumpMap, bumpScale: 0.008,
+        roughness: 0.12, metalness: 0.48, clearcoat: 1.0, clearcoatRoughness: 0.04
+    });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.12, metalness: 0.97 });
+    const cymbalMat = new THREE.MeshStandardMaterial({
+        map: cymbalTex.map, bumpMap: cymbalTex.bumpMap, bumpScale: 0.012,
+        roughness: 0.20, metalness: 0.94, side: THREE.DoubleSide
+    });
+    const frontHeadMat = new THREE.MeshStandardMaterial({ map: resHeadTex, roughness: 0.35 });
+    const coatedHeadMat = new THREE.MeshStandardMaterial({ color: 0xfbf8ef, roughness: 0.65 });
+    const darkRubberMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 });
+
+    // Kick Drum with 10 Chrome Lugs, Tension Rods, Maple Hoops & Kick Spurs
     const kickGroup = new THREE.Group();
-    const kickShell = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.76, 0.92, 48, 1, true), shellMat);
+    const kickShell = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.76, 0.94, 56, 1, true), shellMat);
     kickShell.rotation.x = Math.PI / 2;
     kickGroup.add(kickShell);
 
-    const kickFront = new THREE.Mesh(new THREE.CircleGeometry(0.75, 48), headMat);
+    const kickFront = new THREE.Mesh(new THREE.CircleGeometry(0.75, 56), frontHeadMat);
     kickFront.position.z = 0.46;
     kickGroup.add(kickFront);
 
-    const kickBack = new THREE.Mesh(new THREE.CircleGeometry(0.75, 48), batterHeadMat);
+    const kickBack = new THREE.Mesh(new THREE.CircleGeometry(0.75, 56), coatedHeadMat);
     kickBack.rotation.y = Math.PI;
     kickBack.position.z = -0.46;
     kickGroup.add(kickBack);
 
-    [-0.47, 0.47].forEach(z => {
-        const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.77, 0.035, 16, 48), chromeMat);
+    [-0.48, 0.48].forEach(z => {
+        const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.77, 0.036, 16, 56), chromeMat);
         hoop.position.z = z;
         kickGroup.add(hoop);
     });
+
+    // 10 Dual-ended Chrome Lugs around Kick Shell
+    for (let l = 0; l < 10; l++) {
+        const ang = (l / 10) * Math.PI * 2;
+        const lx = Math.cos(ang) * 0.785;
+        const ly = Math.sin(ang) * 0.785;
+        const lug = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.22), chromeMat);
+        lug.position.set(lx, ly, 0);
+        lug.rotation.z = ang;
+        kickGroup.add(lug);
+
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.95, 8), chromeMat);
+        rod.rotation.x = Math.PI / 2;
+        rod.position.set(lx, ly, 0);
+        kickGroup.add(rod);
+    }
+
+    // Telescoping Bass Spurs
+    [-1, 1].forEach(side => {
+        const spur = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.016, 0.75, 12), chromeMat);
+        spur.position.set(side * 0.85, -0.45, 0.28);
+        spur.rotation.z = side * -0.58;
+        kickGroup.add(spur);
+    });
     root.add(kickGroup);
 
-    // Mounted Toms Group
+    // Mounted Toms + Floor Tom with Chrome Tom Post & Lugs
     const tomsGroup = new THREE.Group();
+    const mountPost = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.46, 14), chromeMat);
+    mountPost.position.set(0, 0.90, 0);
+    tomsGroup.add(mountPost);
+
     const tomSpecs = [
-        { x: -0.36, y: 0.95, z: 0.12, r: 0.28, h: 0.34, rx: 0.42 },
-        { x: 0.36, y: 0.95, z: 0.12, r: 0.32, h: 0.38, rx: 0.42 },
-        { x: 1.05, y: 0.02, z: -0.15, r: 0.42, h: 0.62, rx: 0.06 }
+        { x: -0.38, y: 1.02, z: 0.14, r: 0.28, h: 0.34, rx: 0.38 },
+        { x: 0.38, y: 1.02, z: 0.14, r: 0.32, h: 0.38, rx: 0.38 },
+        { x: 1.06, y: 0.02, z: -0.15, r: 0.42, h: 0.64, rx: 0.05 }
     ];
-    tomSpecs.forEach(t => {
+    tomSpecs.forEach((t, idx) => {
         const tg = new THREE.Group();
-        tg.add(new THREE.Mesh(new THREE.CylinderGeometry(t.r, t.r, t.h, 36), shellMat));
-        const topHead = new THREE.Mesh(new THREE.CircleGeometry(t.r * 0.98, 36), batterHeadMat);
-        topHead.rotation.x = -Math.PI / 2;
-        topHead.position.y = t.h / 2 + 0.005;
-        tg.add(topHead);
-        const rim = new THREE.Mesh(new THREE.TorusGeometry(t.r, 0.022, 12, 36), chromeMat);
-        rim.rotation.x = Math.PI / 2;
-        rim.position.y = t.h / 2;
-        tg.add(rim);
+        tg.add(new THREE.Mesh(new THREE.CylinderGeometry(t.r, t.r, t.h, 40), shellMat));
+        const head = new THREE.Mesh(new THREE.CircleGeometry(t.r * 0.97, 40), coatedHeadMat);
+        head.rotation.x = -Math.PI / 2;
+        head.position.y = t.h / 2 + 0.006;
+        tg.add(head);
+
+        [-t.h / 2, t.h / 2].forEach(ry => {
+            const rim = new THREE.Mesh(new THREE.TorusGeometry(t.r, 0.02, 12, 40), chromeMat);
+            rim.rotation.x = Math.PI / 2;
+            rim.position.y = ry;
+            tg.add(rim);
+        });
+        for (let l = 0; l < 6; l++) {
+            const a = (l / 6) * Math.PI * 2;
+            const lug = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, t.h * 0.85, 8), chromeMat);
+            lug.position.set(Math.cos(a) * (t.r + 0.015), 0, Math.sin(a) * (t.r + 0.015));
+            tg.add(lug);
+        }
+        if (idx === 2) {
+            for (let fl = 0; fl < 3; fl++) {
+                const a = (fl / 3) * Math.PI * 2 + 0.4;
+                const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.012, 0.88, 10), chromeMat);
+                leg.position.set(Math.cos(a) * (t.r + 0.05), -0.35, Math.sin(a) * (t.r + 0.05));
+                tg.add(leg);
+            }
+        }
         tg.position.set(t.x, t.y, t.z);
         tg.rotation.x = t.rx;
         tomsGroup.add(tg);
     });
     root.add(tomsGroup);
 
-    // Snare Drum Group
+    // Chrome Snare Drum on Double-Braced Tripod Stand
     const snareGroup = new THREE.Group();
-    const snareShell = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.22, 36), chromeMat);
-    snareGroup.add(snareShell);
-    const snareHead = new THREE.Mesh(new THREE.CircleGeometry(0.35, 36), batterHeadMat);
+    snareGroup.add(new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.22, 40), chromeMat));
+    const snareHead = new THREE.Mesh(new THREE.CircleGeometry(0.35, 40), coatedHeadMat);
     snareHead.rotation.x = -Math.PI / 2;
     snareHead.position.y = 0.115;
     snareGroup.add(snareHead);
-    const snareStand = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.85, 12), chromeMat);
-    snareStand.position.y = -0.52;
-    snareGroup.add(snareStand);
-    snareGroup.position.set(-0.98, 0.25, -0.35);
+    const snareShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.72, 12), chromeMat);
+    snareShaft.position.y = -0.42;
+    snareGroup.add(snareShaft);
+    for (let fl = 0; fl < 3; fl++) {
+        const a = (fl / 3) * Math.PI * 2;
+        const tripodLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.48, 10), chromeMat);
+        tripodLeg.position.set(Math.cos(a) * 0.18, -0.78, Math.sin(a) * 0.18);
+        tripodLeg.rotation.z = Math.cos(a) * -0.7;
+        tripodLeg.rotation.x = Math.sin(a) * 0.7;
+        snareGroup.add(tripodLeg);
+    }
+    snareGroup.position.set(-0.98, 0.28, -0.35);
     root.add(snareGroup);
 
-    // Brass Cymbals & Stands
+    // Hammered Lathe Cymbals with Raised Bell Domes, Wingnuts & Tripod Boom Stands
     const cymbalsGroup = new THREE.Group();
     const cymSpecs = [
-        { x: -1.18, y: 1.32, z: -0.05, r: 0.46, rz: -0.25 }, // Crash
-        { x: 1.25, y: 1.22, z: -0.10, r: 0.58, rz: 0.22 },  // Ride
-        { x: -1.45, y: 0.78, z: -0.45, r: 0.34, rz: 0 }     // Hi-hat
+        { x: -1.18, y: 1.38, z: -0.05, r: 0.48, rz: -0.24 },
+        { x: 1.25, y: 1.28, z: -0.10, r: 0.58, rz: 0.20 },
+        { x: -1.48, y: 0.85, z: -0.45, r: 0.36, rz: 0 }
     ];
     cymSpecs.forEach(c => {
         const cg = new THREE.Group();
-        const disc = new THREE.Mesh(new THREE.ConeGeometry(c.r, 0.05, 42, 1, true), brassCymbalMat);
+        const disc = new THREE.Mesh(new THREE.ConeGeometry(c.r, 0.045, 48, 1, true), cymbalMat);
         cg.add(disc);
-        const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, c.y + 0.8, 10), chromeMat);
-        stand.position.y = -(c.y + 0.8) / 2;
+        const bell = new THREE.Mesh(new THREE.SphereGeometry(c.r * 0.18, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), cymbalMat);
+        bell.position.y = 0.012;
+        cg.add(bell);
+        const felt = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.025, 16), darkRubberMat);
+        felt.position.y = 0.048;
+        cg.add(felt);
+
+        const standHeight = c.y + 0.75;
+        const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.024, standHeight, 12), chromeMat);
+        stand.position.y = -standHeight / 2;
         cg.add(stand);
         cg.position.set(c.x, c.y, c.z);
         cg.rotation.z = c.rz;
@@ -677,166 +1064,160 @@ function buildDrumKit() {
         setExplode: (t) => {
             const k = THREE.MathUtils.clamp(t, 0, 1);
             cymbalsGroup.position.y = k * 0.95;
-            tomsGroup.position.y = k * 0.55;
+            tomsGroup.position.y = k * 0.56;
             snareGroup.position.x = -k * 0.65;
             kickGroup.position.z = k * 0.35;
         },
         updateIdle: (elapsed) => {
-            cymbalsGroup.rotation.z = Math.sin(elapsed * 2.5) * 0.015;
+            cymbalsGroup.rotation.z = Math.sin(elapsed * 2.4) * 0.012;
         }
     };
 }
 
-/**
- * 5. Indian Classical Tabla Pair (INS011 - Radhe)
- */
+/* ============================================================================
+ * 5. INDIAN CLASSICAL TABLA PAIR (INS011 — Hammered Copper Bayan & Sheesham Dayan)
+ * ============================================================================ */
 function buildTablaPair() {
     const root = new THREE.Group();
 
-    const copperMat = new THREE.MeshPhysicalMaterial({
-        color: 0xd97742,
-        roughness: 0.22,
-        metalness: 0.92,
-        clearcoat: 0.75
-    });
-    const woodMat = new THREE.MeshPhysicalMaterial({
-        color: 0x7c3e1d,
-        roughness: 0.32,
-        metalness: 0.06,
-        clearcoat: 0.82
-    });
-    const pudiMat = new THREE.MeshStandardMaterial({
-        color: 0xf7efe1,
-        roughness: 0.58
-    });
-    const syahiMat = new THREE.MeshStandardMaterial({
-        color: 0x111215,
-        roughness: 0.45,
-        metalness: 0.15
-    });
-    const strapMat = new THREE.MeshStandardMaterial({
-        map: createLeatherTexture('#f5f0e6', '#d6ccc2'),
-        roughness: 0.65
-    });
-    const velvetRedMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.85 });
-    const velvetBlueMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.85 });
+    const copperTex = createHammeredMetalTexture('#b85d2e', 'rgba(253, 186, 116, 0.16)');
+    const sheeshamTex = createWoodTextures('#6e3315', 'rgba(24, 8, 2, ALPHA)', { vertical: true, ringContrast: 0.42 });
+    const bayanSkin = createTablaPudiTexture(-0.22, 0.40);
+    const dayanSkin = createTablaPudiTexture(0.0, 0.38);
 
-    // --- Left: Copper Bayan (Bass Drum) ---
+    const copperMat = new THREE.MeshPhysicalMaterial({
+        map: copperTex.map, bumpMap: copperTex.bumpMap, bumpScale: 0.022,
+        roughness: 0.22, metalness: 0.90, clearcoat: 0.65
+    });
+    const sheeshamMat = new THREE.MeshPhysicalMaterial({
+        map: sheeshamTex.map, bumpMap: sheeshamTex.bumpMap, bumpScale: 0.015,
+        roughness: 0.24, metalness: 0.04, clearcoat: 0.85
+    });
+    const strapMat = new THREE.MeshStandardMaterial({ color: 0xefe5d4, roughness: 0.72 });
+    const gajaraMat = new THREE.MeshStandardMaterial({
+        color: 0xe8dac2, bumpMap: copperTex.bumpMap, bumpScale: 0.018, roughness: 0.75
+    });
+    const velvetRedMat = new THREE.MeshStandardMaterial({ color: 0x881337, roughness: 0.9 });
+    const velvetBlueMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.9 });
+    const goldPipingMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.25, metalness: 0.88 });
+
+    // --- Left: Copper Kettle Bayan ---
     const bayanGroup = new THREE.Group();
     const bayanPts = [
         new THREE.Vector2(0.01, -0.58),
         new THREE.Vector2(0.42, -0.52),
-        new THREE.Vector2(0.74, -0.18),
+        new THREE.Vector2(0.74, -0.16),
         new THREE.Vector2(0.76, 0.22),
         new THREE.Vector2(0.62, 0.52),
         new THREE.Vector2(0.56, 0.56)
     ];
-    const bayanShell = new THREE.Mesh(new THREE.LatheGeometry(bayanPts, 48), copperMat);
-    bayanGroup.add(bayanShell);
+    bayanGroup.add(new THREE.Mesh(new THREE.LatheGeometry(bayanPts, 56), copperMat));
 
-    // Bayan leather straps
     for (let i = 0; i < 16; i++) {
         const ang = (i / 16) * Math.PI * 2;
-        const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.95, 8), strapMat);
-        strap.position.set(Math.cos(ang) * 0.71, 0.05, Math.sin(ang) * 0.71);
-        strap.rotation.z = Math.cos(ang) * 0.15;
-        strap.rotation.x = -Math.sin(ang) * 0.15;
+        const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.94, 8), strapMat);
+        strap.position.set(Math.cos(ang) * 0.70, 0.04, Math.sin(ang) * 0.70);
+        strap.rotation.z = Math.cos(ang) * 0.16;
+        strap.rotation.x = -Math.sin(ang) * 0.16;
         bayanGroup.add(strap);
     }
 
     const bayanHeadGroup = new THREE.Group();
-    const bayanPudi = new THREE.Mesh(new THREE.CylinderGeometry(0.59, 0.59, 0.04, 48), pudiMat);
-    bayanPudi.position.y = 0.57;
-    bayanHeadGroup.add(bayanPudi);
-    const bayanRim = new THREE.Mesh(new THREE.TorusGeometry(0.59, 0.045, 16, 48), strapMat);
-    bayanRim.rotation.x = Math.PI / 2;
-    bayanRim.position.y = 0.57;
-    bayanHeadGroup.add(bayanRim);
+    const bayanMembraneMat = new THREE.MeshStandardMaterial({
+        map: bayanSkin.map, bumpMap: bayanSkin.bumpMap, bumpScale: 0.01, roughness: 0.55
+    });
+    const bayanDisk = new THREE.Mesh(new THREE.CylinderGeometry(0.585, 0.585, 0.03, 56), bayanMembraneMat);
+    bayanDisk.position.y = 0.57;
+    bayanHeadGroup.add(bayanDisk);
 
-    const bayanSyahiGroup = new THREE.Group();
-    const bayanSyahi = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.015, 36), syahiMat);
-    bayanSyahi.position.set(-0.14, 0.592, 0.06);
-    bayanSyahiGroup.add(bayanSyahi);
+    const bayanGajara = new THREE.Mesh(new THREE.TorusGeometry(0.585, 0.046, 20, 56), gajaraMat);
+    bayanGajara.rotation.x = Math.PI / 2;
+    bayanGajara.position.y = 0.57;
+    bayanHeadGroup.add(bayanGajara);
 
-    const bayanRing = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.11, 20, 48), velvetRedMat);
-    bayanRing.rotation.x = Math.PI / 2;
-    bayanRing.position.y = -0.62;
+    const bayanRingGrp = new THREE.Group();
+    const bRing = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.105, 24, 56), velvetRedMat);
+    bRing.rotation.x = Math.PI / 2;
+    bayanRingGrp.add(bRing);
+    const bGoldTrim = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.015, 12, 56), goldPipingMat);
+    bGoldTrim.rotation.x = Math.PI / 2;
+    bayanRingGrp.add(bGoldTrim);
+    bayanRingGrp.position.y = -0.62;
 
     bayanGroup.position.x = -0.82;
     bayanHeadGroup.position.x = -0.82;
-    bayanSyahiGroup.position.x = -0.82;
-    bayanRing.position.x = -0.82;
+    bayanRingGrp.position.x = -0.82;
 
-    // --- Right: Sheesham Dayan (Treble Drum) ---
+    // --- Right: Seasoned Sheesham Wood Dayan ---
     const dayanGroup = new THREE.Group();
     const dayanPts = [
         new THREE.Vector2(0.01, -0.58),
         new THREE.Vector2(0.46, -0.54),
-        new THREE.Vector2(0.50, -0.15),
+        new THREE.Vector2(0.50, -0.14),
         new THREE.Vector2(0.44, 0.30),
         new THREE.Vector2(0.38, 0.55)
     ];
-    const dayanShell = new THREE.Mesh(new THREE.LatheGeometry(dayanPts, 48), woodMat);
-    dayanGroup.add(dayanShell);
+    dayanGroup.add(new THREE.Mesh(new THREE.LatheGeometry(dayanPts, 56), sheeshamMat));
 
     const gatteGroup = new THREE.Group();
     for (let i = 0; i < 8; i++) {
         const ang = (i / 8) * Math.PI * 2;
-        const block = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.26, 12), woodMat);
-        block.position.set(Math.cos(ang) * 0.49, -0.18, Math.sin(ang) * 0.49);
+        const block = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.042, 0.25, 16), sheeshamMat);
+        block.position.set(Math.cos(ang) * 0.495, -0.18, Math.sin(ang) * 0.495);
         gatteGroup.add(block);
     }
     for (let i = 0; i < 16; i++) {
         const ang = (i / 16) * Math.PI * 2;
-        const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.96, 8), strapMat);
+        const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.95, 8), strapMat);
         strap.position.set(Math.cos(ang) * 0.46, 0.03, Math.sin(ang) * 0.46);
         dayanGroup.add(strap);
     }
 
     const dayanHeadGroup = new THREE.Group();
-    const dayanPudi = new THREE.Mesh(new THREE.CylinderGeometry(0.40, 0.40, 0.04, 48), pudiMat);
-    dayanPudi.position.y = 0.56;
-    dayanHeadGroup.add(dayanPudi);
-    const dayanRim = new THREE.Mesh(new THREE.TorusGeometry(0.40, 0.04, 16, 48), strapMat);
-    dayanRim.rotation.x = Math.PI / 2;
-    dayanRim.position.y = 0.56;
-    dayanHeadGroup.add(dayanRim);
+    const dayanMembraneMat = new THREE.MeshStandardMaterial({
+        map: dayanSkin.map, bumpMap: dayanSkin.bumpMap, bumpScale: 0.01, roughness: 0.55
+    });
+    const dayanDisk = new THREE.Mesh(new THREE.CylinderGeometry(0.395, 0.395, 0.03, 56), dayanMembraneMat);
+    dayanDisk.position.y = 0.56;
+    dayanHeadGroup.add(dayanDisk);
 
-    const dayanSyahiGroup = new THREE.Group();
-    const dayanSyahi = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.015, 36), syahiMat);
-    dayanSyahi.position.set(0, 0.582, 0);
-    dayanSyahiGroup.add(dayanSyahi);
+    const dayanGajara = new THREE.Mesh(new THREE.TorusGeometry(0.395, 0.04, 20, 56), gajaraMat);
+    dayanGajara.rotation.x = Math.PI / 2;
+    dayanGajara.position.y = 0.56;
+    dayanHeadGroup.add(dayanGajara);
 
-    const dayanRing = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.10, 20, 48), velvetBlueMat);
-    dayanRing.rotation.x = Math.PI / 2;
-    dayanRing.position.y = -0.62;
+    const dayanRingGrp = new THREE.Group();
+    const dRing = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.098, 24, 56), velvetBlueMat);
+    dRing.rotation.x = Math.PI / 2;
+    dayanRingGrp.add(dRing);
+    const dGoldTrim = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.015, 12, 56), goldPipingMat);
+    dGoldTrim.rotation.x = Math.PI / 2;
+    dayanRingGrp.add(dGoldTrim);
+    dayanRingGrp.position.y = -0.62;
 
     dayanGroup.position.x = 0.78;
     gatteGroup.position.x = 0.78;
     dayanHeadGroup.position.x = 0.78;
-    dayanSyahiGroup.position.x = 0.78;
-    dayanRing.position.x = 0.78;
+    dayanRingGrp.position.x = 0.78;
 
-    root.add(bayanGroup, bayanHeadGroup, bayanSyahiGroup, bayanRing);
-    root.add(dayanGroup, gatteGroup, dayanHeadGroup, dayanSyahiGroup, dayanRing);
+    root.add(bayanGroup, bayanHeadGroup, bayanRingGrp);
+    root.add(dayanGroup, gatteGroup, dayanHeadGroup, dayanRingGrp);
 
-    root.rotation.x = 0.25;
+    root.rotation.x = 0.28;
 
     return {
         group: root,
         setExplode: (t) => {
             const k = THREE.MathUtils.clamp(t, 0, 1);
-            bayanHeadGroup.position.y = k * 0.78;
-            dayanHeadGroup.position.y = k * 0.78;
-            bayanSyahiGroup.position.y = k * 1.25;
-            dayanSyahiGroup.position.y = k * 1.25;
-            gatteGroup.scale.setScalar(1 + k * 0.35);
-            bayanRing.position.y = -k * 0.55;
-            dayanRing.position.y = -k * 0.55;
+            bayanHeadGroup.position.y = k * 0.85;
+            dayanHeadGroup.position.y = k * 0.85;
+            gatteGroup.scale.setScalar(1 + k * 0.36);
+            bayanRingGrp.position.y = -0.62 - k * 0.52;
+            dayanRingGrp.position.y = -0.62 - k * 0.52;
         },
         updateIdle: (elapsed) => {
-            bayanSyahiGroup.position.y = Math.sin(elapsed * 2.2) * 0.015;
-            dayanSyahiGroup.position.y = Math.cos(elapsed * 2.2) * 0.015;
+            bayanHeadGroup.rotation.y = Math.sin(elapsed * 1.4) * 0.025;
+            dayanHeadGroup.rotation.y = -Math.sin(elapsed * 1.4) * 0.025;
         }
     };
 }
@@ -856,128 +1237,128 @@ export const INSTRUMENT_SPECS = {
         subcopy: 'Hand-selected Sitka spruce top paired with rich mahogany back and sides, delivering warm harmonic overtones for acoustic solos and unplugged stages.',
         badge: '360° STUDIO SCULPT · DREADNOUGHT',
         turntableTitle: 'Hand-Crafted Tonewood.',
-        turntableDesc: 'Inspect the precision-curved dreadnought chamber, herringbone rosette, and rosewood fingerboard from every angle.',
+        turntableDesc: 'Inspect the precision-curved dreadnought chamber, herringbone rosette, cream ABS binding, and rosewood fingerboard from every angle.',
         anatomyEyebrow: 'EXPLODED ACOUSTIC ANATOMY',
         anatomyTitle: 'Tonewood, layer by layer.',
-        anatomyDesc: 'Scroll to separate the mahogany resonator chamber, spruce soundboard, bridge saddle, and 20-fret rosewood neck.',
+        anatomyDesc: 'Scroll to separate the mahogany resonator chamber, Sitka spruce soundboard, bone saddle, and 20-fret rosewood neck.',
         accentHex: '#F59E0B',
         rimHex: 0xf59e0b,
         camZ: 6.2,
         heroOffsetX: 1.15,
         callouts: [
-            { title: 'Sitka Spruce Top', detail: 'Precision X-bracing for wide dynamic projection', pos: 'top-[24%] right-[6%]' },
-            { title: 'Mahogany Neck & Rosewood', detail: '20 nickel-silver frets · Die-cast chrome tuners', pos: 'top-[52%] right-[5%]' },
-            { title: 'Bone Saddle & Bridge', detail: 'Phosphor-bronze strings for rich sustain', pos: 'bottom-[20%] left-[6%]' }
+            { title: 'Sitka Spruce Soundboard', detail: 'Hand-finished grain + cream edge binding', pos: 'top-[24%] right-[6%]' },
+            { title: 'Mahogany Neck & Inlays', detail: '20 frets · Pearloid position markers · Chrome tuners', pos: 'top-[52%] right-[5%]' },
+            { title: 'Compensated Bone Saddle', detail: 'Individually pinned bronze strings for sustain', pos: 'bottom-[20%] left-[6%]' }
         ],
         specsTitle: 'Engineered for Stage & Studio.',
         specs: [
             { val: '25.5"', label: 'Scale Length', sub: 'Full concert dreadnought projection' },
             { val: '6', label: 'Bronze Strings', sub: 'Phosphor-bronze light gauge' },
-            { val: '20', label: 'Frets', sub: 'Rosewood radius fretboard' }
+            { val: '20', label: 'Nickel Frets', sub: 'Bound rosewood radius fretboard' }
         ]
     },
     electric_guitar: {
         eyebrow: 'ROCK & FUSION · INS017',
-        headline: 'Pure Electric Sustain.',
-        subcopy: 'Contoured gloss alder double-cutaway chassis armed with three high-output pickups and synchronized tremolo bridge for blazing studio leads.',
+        headline: '3-Tone Sunburst Sustain.',
+        subcopy: 'Contoured gloss sunburst alder cutaway armed with three Alnico pole-piece pickups and 6-saddle synchronized tremolo for blazing studio leads.',
         badge: '360° STAGE ARCHITECTURE',
-        turntableTitle: 'Sculpted Double-Cutaway.',
-        turntableDesc: 'Mirror-clearcoat crimson finish meets a satin C-profile maple neck engineered for effortless upper-fret access.',
+        turntableTitle: '3-Tone Mirror Lacquer.',
+        turntableDesc: 'Deep radial cherry-amber sunburst clearcoat meets a contoured C-profile maple neck engineered for effortless upper-fret access.',
         anatomyEyebrow: 'ELECTRONICS BREAKDOWN',
         anatomyTitle: 'Tone circuitry, unpacked.',
-        anatomyDesc: 'Scroll through the layered separation of triple pickups, shielded pearloid pickguard, tremolo bridge, and maple neck.',
+        anatomyDesc: 'Scroll through the layered separation of triple Alnico pole-piece pickups, shielded pickguard, 6-saddle tremolo, and maple neck.',
         accentHex: '#EF4444',
         rimHex: 0xef4444,
         camZ: 6.0,
         heroOffsetX: 1.15,
         callouts: [
-            { title: 'Triple Alnico Pickups', detail: '5-way tonal switching · Crisp articulation', pos: 'top-[26%] right-[6%]' },
-            { title: 'Synchronized Tremolo', detail: 'Steel saddles with precision pitch whammy bar', pos: 'top-[54%] left-[6%]' },
-            { title: 'Maple Speed Neck', detail: '22 medium-jumbo frets · Chrome tuners', pos: 'bottom-[20%] right-[7%]' }
+            { title: 'Triple Alnico Single-Coils', detail: 'Staggered steel pole pieces · 5-way switching', pos: 'top-[26%] right-[6%]' },
+            { title: '6-Saddle Chrome Tremolo', detail: 'Individual intonation blocks + whammy arm', pos: 'top-[54%] left-[6%]' },
+            { title: 'Contoured Speed Neck', detail: '6-inline locking tuners · Rosewood dots', pos: 'bottom-[20%] right-[7%]' }
         ],
         specsTitle: 'Built for High-Gain Precision.',
         specs: [
-            { val: '3x', label: 'Alnico Pickups', sub: 'Noise-shielded single coil array' },
-            { val: '5-Way', label: 'Blade Selector', sub: 'Master volume + dual tone pots' },
-            { val: '22', label: 'Jumbo Frets', sub: 'Satin-finish maple neck' }
+            { val: '3x', label: 'Alnico Pickups', sub: '18 staggered steel magnet poles' },
+            { val: '6-Sdl', label: 'Synchronized Bridge', sub: 'Precision tremolo action' },
+            { val: '22', label: 'Jumbo Frets', sub: 'C-profile satin maple neck' }
         ]
     },
     piano: {
         eyebrow: 'CONCERT GRAND · INS002',
         headline: 'Timeless Hammer Action.',
-        subcopy: 'Mirror-ebony grand rim housing an 88-key weighted ivory keybed and solid cast-iron golden harp for concert hall brilliance.',
+        subcopy: 'Mirror-ebony grand rim housing an 88-key ivory keybed, crimson felt dampers, and overstrung cast-iron golden harp for concert hall brilliance.',
         badge: '360° GRAND CABINET SCULPT',
         turntableTitle: 'Mirror Lacquer Elegance.',
-        turntableDesc: 'From the sweeping curved rim to the propped acoustic wing lid, every detail radiates classical concert poise.',
+        turntableDesc: 'From the fluted brass-caster legs and propped acoustic wing lid to the crimson damper rail, every detail radiates concert poise.',
         anatomyEyebrow: 'EXPLODED INTERNAL HARP',
         anatomyTitle: 'Crafted note by note.',
-        anatomyDesc: 'Scroll to watch the hinged lid lift away from the cast-iron golden string plate and full graded hammer keybed.',
+        anatomyDesc: 'Scroll to watch the hinged lid lift away from the overstrung copper-steel golden harp and full graded hammer keybed.',
         accentHex: '#E6C77A',
         rimHex: 0xe6c77a,
         camZ: 6.5,
         heroOffsetX: 1.10,
         callouts: [
-            { title: 'Acoustic Wing Lid', detail: 'High-gloss polyester lacquer · Brass prop rod', pos: 'top-[24%] right-[7%]' },
-            { title: 'Cast-Iron Golden Harp', detail: 'Overstrung copper bass & high-tension steel', pos: 'top-[48%] left-[6%]' },
-            { title: '88-Key Weighted Keybed', detail: 'Graded hammer action + 3 solid brass pedals', pos: 'bottom-[18%] right-[7%]' }
+            { title: 'Acoustic Wing Lid', detail: 'High-gloss polyester lacquer · Solid brass prop', pos: 'top-[24%] right-[7%]' },
+            { title: 'Overstrung Golden Harp', detail: 'Diagonal copper bass + high-tension steel', pos: 'top-[48%] left-[6%]' },
+            { title: '88-Key Weighted Keybed', detail: 'Crimson dampers · 3 solid brass lyre pedals', pos: 'bottom-[18%] right-[7%]' }
         ],
         specsTitle: 'Concert Hall Performance.',
         specs: [
             { val: '88', label: 'Weighted Keys', sub: 'Authentic graded hammer touch' },
             { val: '3', label: 'Brass Pedals', sub: 'Una corda · Sostenuto · Damper' },
-            { val: '230', label: 'String Tension Lines', sub: 'Full harmonic overtone spectrum' }
+            { val: 'Overstrung', label: 'Copper Bass', sub: 'Sitka spruce ribbed soundboard' }
         ]
     },
     drum_kit: {
         eyebrow: 'ACOUSTIC PERCUSSION · INS004',
         headline: 'Thunderous Live Punch.',
-        subcopy: 'Full 5-piece acoustic shell pack featuring a 22" booming bass kick, twin rack toms, crisp chrome snare, and hammered brass cymbals.',
+        subcopy: 'Full 5-piece midnight-burst shell pack with chrome dual-ended lugs, telescoping spurs, and concentric lathed bronze cymbals.',
         badge: '360° FULL STAGE RIG',
         turntableTitle: 'Stage-Ready Shell Geometry.',
-        turntableDesc: 'Midnight-metallic 6-ply poplar shells fitted with double-braced chrome hardware and resonant coated drumheads.',
+        turntableDesc: 'Midnight lacquer wood-grain shells fitted with double-braced chrome stands, ported front kick head, and bell-domed bronze cymbals.',
         anatomyEyebrow: 'MODULAR KIT EXPLOSION',
         anatomyTitle: 'Rhythm architecture revealed.',
-        anatomyDesc: 'Scroll through the floating separation of Crash & Ride brass cymbals, dual rack toms, snare stand, and 22" bass shell.',
+        anatomyDesc: 'Scroll through the floating separation of lathed bronze cymbals, mounted rack toms, chrome snare tripod, and 22" lugged bass kick.',
         accentHex: '#38BDF8',
         rimHex: 0x38bdf8,
         camZ: 6.4,
         heroOffsetX: 1.05,
         callouts: [
-            { title: 'Hammered Brass Cymbals', detail: '20" Ride, 16" Crash & responsive Hi-Hats', pos: 'top-[24%] right-[6%]' },
-            { title: 'Twin Mounted Rack Toms', detail: 'Deep resonant tuning with heavy chrome hoops', pos: 'top-[50%] left-[6%]' },
-            { title: '22" Punch Kick Drum', detail: 'Midnight lacquer shell · Low-end studio thump', pos: 'bottom-[18%] right-[7%]' }
+            { title: 'Lathed Bronze Cymbals', detail: 'Tonal concentric grooves + raised bell domes', pos: 'top-[24%] right-[6%]' },
+            { title: 'Twin Lugged Rack Toms', detail: 'Precision tension rods & chrome hoops', pos: 'top-[50%] left-[6%]' },
+            { title: '22" Ported Kick Drum', detail: 'Telescoping spurs · 10 heavy chrome lugs', pos: 'bottom-[18%] right-[7%]' }
         ],
         specsTitle: 'Pro Studio Drum Specifications.',
         specs: [
             { val: '5-Pc', label: 'Acoustic Shell Pack', sub: 'Kick, Snare, 2 Rack Toms & Floor Tom' },
-            { val: '6-Ply', label: 'Poplar & Birch', sub: 'Precision 45-degree bearing edges' },
-            { val: '3x', label: 'Brass Cymbals', sub: 'Boom stands + Hi-hat clutch included' }
+            { val: '10-Lug', label: 'Bass Kick Shell', sub: 'Midnight woodgrain lacquer finish' },
+            { val: 'B20', label: 'Bronze Cymbals', sub: 'Lathed grooves with bell domes' }
         ]
     },
     tabla: {
         eyebrow: 'INDIAN CLASSICAL · INS011',
         headline: 'Sacred Taal & Resonance.',
-        subcopy: 'Hand-hammered copper Bayan bass drum paired with seasoned Sheesham hardwood Dayan, tuned with traditional Syahi paste for authentic Hindustani rhythms.',
+        subcopy: 'Hand-hammered copper Bayan bass kettle paired with seasoned Sheesham hardwood Dayan, tuned with layered Syahi paste for Hindustani rhythms.',
         badge: '360° CLASSICAL HERITAGE',
-        turntableTitle: 'Artisanal Copper & Wood.',
-        turntableDesc: 'Braided leather Baddi lacing and wooden Gatte tuning blocks hold crisp micro-pitch stability across every raga.',
+        turntableTitle: 'Hammered Copper & Wood.',
+        turntableDesc: 'Braided leather Gajara ring, Baddi lacing, and Sheesham Gatte dowels hold crisp pitch stability across every classical raga.',
         anatomyEyebrow: 'EXPLODED TABLA ANATOMY',
         anatomyTitle: 'Bayan & Dayan unpacked.',
-        anatomyDesc: 'Scroll to inspect the layered floating Pudi goat-skin heads, black Syahi tuning spots, wooden Gatte blocks, and velvet rings.',
+        anatomyDesc: 'Scroll to inspect the layered goat-skin Pudi heads with Syahi paste, wooden Gatte dowels, and brocade velvet Chutta rings.',
         accentHex: '#FB923C',
         rimHex: 0xfb923c,
         camZ: 5.5,
         heroOffsetX: 1.0,
         callouts: [
-            { title: 'Bayan (Copper Bass)', detail: 'Off-center Syahi for deep pitch modulation', pos: 'top-[28%] left-[6%]' },
-            { title: 'Dayan (Sheesham Wood)', detail: 'Centered Syahi tuned cleanly to concert Sa', pos: 'top-[32%] right-[6%]' },
-            { title: 'Gatte & Velvet Rings', detail: 'Hardwood tuning dowels · Padded Chutta base', pos: 'bottom-[20%] right-[8%]' }
+            { title: 'Hammered Copper Bayan', detail: 'Off-center iron Syahi for deep pitch glide', pos: 'top-[28%] left-[6%]' },
+            { title: 'Sheesham Wood Dayan', detail: 'Concentric Syahi · Woven leather Gajara rim', pos: 'top-[32%] right-[6%]' },
+            { title: 'Gatte & Velvet Rings', detail: '8 hardwood tuning dowels · Gold-piped Chutta', pos: 'bottom-[20%] right-[8%]' }
         ],
         specsTitle: 'Concert Hindustani Specifications.',
         specs: [
-            { val: '3.2 kg', label: 'Heavy Copper Bayan', sub: 'Rich harmonic bass glide (Ghe)' },
+            { val: '3.2 kg', label: 'Hammered Bayan', sub: 'Hand-beaten solid copper kettle' },
             { val: '5.5"', label: 'Dayan Head Diameter', sub: 'Seasoned Sheesham hardwood shell' },
-            { val: '16-Ply', label: 'Goat-Skin Pudi', sub: 'Hand-applied iron Syahi masala' }
+            { val: '16-Ply', label: 'Goat-Skin Pudi', sub: 'Layered mineral Syahi paste' }
         ]
     }
 };
@@ -1005,17 +1386,17 @@ export class SoundCraft3DStage {
 
     initThree(onReadyCallback) {
         this.scene = new THREE.Scene();
-        this.scene.environmentIntensity = 1.2;
+        this.scene.environmentIntensity = 1.35;
 
         const w = window.innerWidth;
         const h = window.innerHeight;
-        this.camera = new THREE.PerspectiveCamera(36, w / h, 0.1, 100);
+        this.camera = new THREE.PerspectiveCamera(35, w / h, 0.1, 100);
 
         this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         this.renderer.setSize(w, h);
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        this.renderer.toneMappingExposure = 1.08;
+        this.renderer.toneMappingExposure = 1.12;
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         this.renderer.domElement.style.display = 'block';
         this.renderer.domElement.style.width = '100%';
@@ -1031,13 +1412,13 @@ export class SoundCraft3DStage {
         envScene.dispose();
         pmrem.dispose();
 
-        // 3-Point Studio Lighting
-        this.ambientLight = new THREE.AmbientLight(0xffffff, 0.45);
-        this.keyLight = new THREE.DirectionalLight(0xfff4e0, 1.5);
+        // Warm 3-Point Photography Studio Lighting
+        this.ambientLight = new THREE.AmbientLight(0xffffff, 0.42);
+        this.keyLight = new THREE.DirectionalLight(0xfff6e8, 1.8);
         this.keyLight.position.set(4, 6, 6);
-        this.rimLight = new THREE.DirectionalLight(0xf59e0b, 1.9);
+        this.rimLight = new THREE.DirectionalLight(0xf59e0b, 2.1);
         this.rimLight.position.set(-5, 3, -4);
-        this.fillLight = new THREE.DirectionalLight(0x60a5fa, 0.85);
+        this.fillLight = new THREE.DirectionalLight(0x93c5fd, 0.9);
         this.fillLight.position.set(0, -4, 4);
         this.scene.add(this.ambientLight, this.keyLight, this.rimLight, this.fillLight);
 
@@ -1134,10 +1515,7 @@ export class SoundCraft3DStage {
         const w = this.smoothedProgress;
         const spec = INSTRUMENT_SPECS[this.currentKey];
 
-        // Act 2: 360 degree turntable between 18% and 52% scroll
         const turntableAngle = smoothStepRange(0.16, 0.52, w) * Math.PI * 2;
-
-        // Act 3: Exploded view between 48% and 88% scroll
         const explodeIn = smoothStepRange(0.46, 0.64, w);
         const explodeOut = smoothStepRange(0.78, 0.94, w);
         const explodeFactor = Math.max(0, explodeIn - explodeOut);
@@ -1148,13 +1526,13 @@ export class SoundCraft3DStage {
 
             const isDesktop = window.innerWidth >= 1024;
             const heroShift = (1 - smoothStepRange(0.08, 0.24, w)) * (isDesktop ? spec.heroOffsetX : 0);
-            const hoverBob = Math.sin(elapsed * 1.4) * 0.04;
+            const hoverBob = Math.sin(elapsed * 1.4) * 0.035;
 
             this.activeModel.group.position.x = heroShift;
             this.activeModel.group.position.y = hoverBob;
             this.activeModel.group.rotation.y = turntableAngle + this.dragOffset.rotY + this.pointer.x * 0.16 + explodeFactor * 0.35;
             this.activeModel.group.rotation.x = 0.08 + this.dragOffset.rotX + this.pointer.y * 0.10 + explodeFactor * 0.14;
-            this.activeModel.group.rotation.z = Math.sin(elapsed * 0.5) * 0.02;
+            this.activeModel.group.rotation.z = Math.sin(elapsed * 0.5) * 0.015;
         }
 
         this.renderer.render(this.scene, this.camera);
