@@ -479,6 +479,110 @@
             transform: scale(1.06);
         }
 
+        /* Exploded Parts Control & Left Inspector Drawer */
+        .explode-control-bar {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid var(--border);
+            padding: 6px 14px;
+            border-radius: 999px;
+        }
+        .explode-slider {
+            width: 90px;
+            accent-color: var(--accent);
+            cursor: pointer;
+        }
+        .explode-pct {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.72rem;
+            color: var(--accent);
+            min-width: 34px;
+        }
+        .parts-drawer {
+            position: fixed;
+            left: 22px;
+            top: 96px;
+            z-index: 35;
+            width: 280px;
+            max-height: calc(100vh - 190px);
+            overflow-y: auto;
+            background: rgba(10, 12, 18, 0.84);
+            backdrop-filter: blur(22px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 20px;
+            padding: 16px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+            transition: opacity 0.25s ease, transform 0.25s ease;
+        }
+        .parts-drawer.collapsed {
+            opacity: 0;
+            pointer-events: none;
+            transform: translateX(-20px);
+        }
+        .parts-drawer-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .parts-drawer-title {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.12em;
+            color: var(--accent);
+            font-weight: 600;
+        }
+        .part-chip {
+            width: 100%;
+            text-align: left;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 9px 11px;
+            margin-bottom: 7px;
+            color: #e2e8f0;
+            cursor: pointer;
+            transition: all 0.18s ease;
+            display: block;
+        }
+        .part-chip:hover {
+            border-color: rgba(255, 255, 255, 0.35);
+            background: rgba(255, 255, 255, 0.08);
+        }
+        .part-chip.selected {
+            border-color: var(--accent);
+            background: rgba(245, 158, 11, 0.15);
+            box-shadow: 0 0 18px rgba(245, 158, 11, 0.25);
+        }
+        .part-chip-name {
+            font-size: 0.8rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .part-chip-num {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.68rem;
+            color: var(--accent);
+        }
+        .part-chip-spec {
+            font-size: 0.7rem;
+            color: var(--muted);
+            margin-top: 3px;
+            line-height: 1.35;
+        }
+        .callout-pill.clickable { cursor: pointer; }
+        .callout-pill.selected {
+            border-color: var(--accent);
+            background: rgba(245, 158, 11, 0.14);
+        }
+
         /* Marquee Footer */
         .studio-footer {
             position: relative;
@@ -498,7 +602,7 @@
             .studio-navbar { padding: 12px 16px; }
             .scroll-rail { display: none; }
             .story-section { padding: 100px 18px 48px; }
-            .dock-notes { display: none; }
+            .dock-notes, .parts-drawer, .explode-control-bar { display: none; }
         }
     </style>
 </head>
@@ -526,6 +630,10 @@
         </div>
 
         <div class="studio-actions">
+            <button type="button" class="btn-studio-audio" id="btnToggleExplode">
+                <span>🧩</span>
+                <span id="explodeBtnText">Separate Parts</span>
+            </button>
             <button type="button" class="btn-studio-audio" id="btnToggleAudio">
                 <span id="audioBtnIcon">🔊</span>
                 <span id="audioBtnText">Play Studio Track</span>
@@ -533,6 +641,15 @@
             <a href="{{ url_for('customer_store') }}" class="btn-back-store">← Back to Store</a>
         </div>
     </header>
+
+    <!-- Floating Left Interactive 6-Part Breakdown Inspector Drawer -->
+    <aside class="parts-drawer collapsed no-orbit" id="partsDrawer">
+        <div class="parts-drawer-header">
+            <span class="parts-drawer-title">🧩 Exploded Parts (6)</span>
+            <button type="button" id="btnResetParts" style="background:none;border:none;color:var(--muted);font-size:0.74rem;cursor:pointer;font-family:'JetBrains Mono',monospace;">✕ Assemble</button>
+        </div>
+        <div id="partsChipList"></div>
+    </aside>
 
     <!-- Scroll Chapter Indicator -->
     <nav class="scroll-rail no-orbit" id="scrollRail">
@@ -557,11 +674,11 @@
                 </div>
 
                 <div class="cta-row">
-                    <a href="#act-anatomy" class="btn-accent-solid">✨ Scroll for Exploded 3D View</a>
-                    <button type="button" class="btn-glass" id="btnHeroPlayAudio">🎧 Listen Live Audio Track</button>
+                    <button type="button" class="btn-accent-solid" id="btnHeroExplode">🧩 Separate 6 Detailed Parts</button>
+                    <button type="button" class="btn-glass" id="btnHeroPlayAudio">🎧 Listen English Hit Track</button>
                 </div>
 
-                <div class="orbit-hint">🖱️ DRAG ANYWHERE TO ROTATE 360° · SCROLL DOWN TO EXPLODE LAYERS</div>
+                <div class="orbit-hint">🖱️ DRAG ANYWHERE TO ROTATE 360° · CLICK PARTS ON LEFT TO ISOLATE</div>
             </div>
         </section>
 
@@ -633,6 +750,12 @@
             <span id="dockTrackTitle">Hotel California</span>
         </div>
 
+        <div class="explode-control-bar" title="Separate or Assemble 3D Instrument Parts">
+            <span style="font-size:0.74rem; color:#e2e8f0; font-family:'JetBrains Mono',monospace;">🧩</span>
+            <input type="range" min="0" max="100" value="0" id="explodeSlider" class="explode-slider">
+            <span id="explodePct" class="explode-pct">0%</span>
+        </div>
+
         <div class="dock-notes" id="dockNoteButtons">
             <button type="button" class="btn-dock-note" data-freq="261.63" title="Play Note Sa / C4">Sa</button>
             <button type="button" class="btn-dock-note" data-freq="329.63" title="Play Note Ga / E4">Ga</button>
@@ -644,18 +767,95 @@
     <script src="{{ url_for('static', filename='js/instrument_synth.js') }}?v=20261201_hits"></script>
 
     <script type="module">
-        import { SoundCraft3DStage, INSTRUMENT_SPECS } from "{{ url_for('static', filename='js/instrument_3d_studio.js') }}?v=20261201_dslr";
+        import { SoundCraft3DStage, INSTRUMENT_SPECS } from "{{ url_for('static', filename='js/instrument_3d_studio.js') }}?v=20261201_parts";
 
         const INVENTORY_DATA = {{ showcase_inventory | tojson }};
         const INITIAL_KEY = {{ initial_key | tojson }};
 
         let activeKey = INITIAL_KEY;
         let isPlayingAudio = false;
+        let isExplodedManual = false;
         let synthFallbackTimers = [];
 
         const audioPlayer = document.getElementById('studioAudioPlayer');
         const soundDock = document.getElementById('soundDock');
+        const partsDrawer = document.getElementById('partsDrawer');
+        const explodeSlider = document.getElementById('explodeSlider');
+        const explodePct = document.getElementById('explodePct');
         const stage = new SoundCraft3DStage(document.getElementById('canvas3dStage'), INITIAL_KEY);
+
+        function setExplodeUI(pct, manual = true) {
+            const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+            explodeSlider.value = clamped;
+            explodePct.textContent = `${clamped}%`;
+            isExplodedManual = manual && clamped > 5;
+
+            if (manual) {
+                stage.setManualExplode(clamped / 100);
+            } else {
+                stage.setManualExplode(null);
+            }
+
+            partsDrawer.classList.toggle('collapsed', clamped < 15);
+            document.getElementById('btnToggleExplode').classList.toggle('playing', clamped >= 50);
+            document.getElementById('explodeBtnText').textContent = clamped >= 50 ? 'Assemble Parts' : 'Separate Parts';
+            document.getElementById('btnHeroExplode').textContent = clamped >= 50 ? '🔧 Re-Assemble Instrument' : '🧩 Separate 6 Detailed Parts';
+        }
+
+        function toggleExplodeMode() {
+            if (isExplodedManual || parseInt(explodeSlider.value, 10) >= 50) {
+                stage.highlightPart(null);
+                updatePartSelectionUI(null);
+                setExplodeUI(0, false);
+            } else {
+                setExplodeUI(100, true);
+            }
+        }
+
+        function updatePartSelectionUI(selectedId) {
+            document.querySelectorAll('.part-chip').forEach(el => {
+                el.classList.toggle('selected', el.dataset.partId === selectedId);
+            });
+            document.querySelectorAll('.callout-pill').forEach(el => {
+                el.classList.toggle('selected', el.dataset.partId === selectedId);
+            });
+        }
+
+        function onPartInspectClick(partId) {
+            if (parseInt(explodeSlider.value, 10) < 60) {
+                setExplodeUI(100, true);
+            }
+            const activeId = stage.highlightPart(partId);
+            updatePartSelectionUI(activeId);
+        }
+
+        function renderPartsBreakdown(parts) {
+            const chipList = document.getElementById('partsChipList');
+            chipList.innerHTML = parts.map((p, idx) => `
+                <button type="button" class="part-chip" data-part-id="${p.id}">
+                    <div class="part-chip-name">
+                        <span class="part-chip-num">0${idx + 1}</span>
+                        <span>${p.name}</span>
+                    </div>
+                    <div class="part-chip-spec">${p.spec}</div>
+                </button>
+            `).join('');
+
+            const calloutGrid = document.getElementById('calloutGrid');
+            calloutGrid.innerHTML = parts.map((p, idx) => `
+                <div class="callout-pill clickable" data-part-id="${p.id}" title="Click to isolate & inspect in 3D">
+                    <div class="callout-title"><span class="callout-dot"></span><span>0${idx + 1}. ${p.name}</span></div>
+                    <div class="callout-detail">${p.spec}</div>
+                </div>
+            `).join('');
+
+            chipList.querySelectorAll('.part-chip').forEach(btn => {
+                btn.addEventListener('click', () => onPartInspectClick(btn.dataset.partId));
+            });
+            calloutGrid.querySelectorAll('.callout-pill').forEach(card => {
+                card.addEventListener('click', () => onPartInspectClick(card.dataset.partId));
+            });
+        }
 
         function updatePlayUI(playing, labelText = null) {
             isPlayingAudio = playing;
@@ -664,7 +864,7 @@
 
             document.getElementById('audioBtnIcon').textContent = playing ? '⏹️' : '🔊';
             document.getElementById('audioBtnText').textContent = playing ? `Stop ${labelText || 'Audio'}` : 'Play Studio Track';
-            document.getElementById('btnHeroPlayAudio').textContent = playing ? `⏹️ Stop ${labelText || 'Track'}` : '🎧 Listen Live Audio Track';
+            document.getElementById('btnHeroPlayAudio').textContent = playing ? `⏹️ Stop ${labelText || 'Track'}` : '🎧 Listen English Hit Track';
             document.getElementById('dockPlayIcon').textContent = playing ? '⏹' : '▶';
             document.getElementById('dockPlayLabel').textContent = playing ? 'Stop' : 'Play Sound';
         }
@@ -707,7 +907,6 @@
             const dbItem = INVENTORY_DATA[activeKey];
             if (!dbItem) return;
 
-            // Pre-unlock Web Audio Context inside user click event
             if (typeof SoundCraftSynth !== 'undefined') {
                 try { SoundCraftSynth.playTone(261.63, 0.05, dbItem.category, dbItem.name, 0.01); } catch (e) {}
             }
@@ -751,7 +950,9 @@
         function applyInstrumentUI(key, autoPreviewSound = false) {
             activeKey = key;
             stopAudio();
-            stage.loadModel(key);
+            const parts = stage.loadModel(key) || [];
+            updatePartSelectionUI(null);
+            if (!isExplodedManual) setExplodeUI(0, false);
 
             const spec = INSTRUMENT_SPECS[key];
             const dbItem = INVENTORY_DATA[key];
@@ -783,18 +984,11 @@
             document.getElementById('turnTitle').textContent = spec.turntableTitle;
             document.getElementById('turnDesc').textContent = spec.turntableDesc;
 
-            // Act 3 Anatomy
+            // Act 3 Anatomy (6 Detailed Separated Parts)
             document.getElementById('anatEyebrow').textContent = spec.anatomyEyebrow;
             document.getElementById('anatTitle').textContent = spec.anatomyTitle;
             document.getElementById('anatDesc').textContent = spec.anatomyDesc;
-
-            const calloutGrid = document.getElementById('calloutGrid');
-            calloutGrid.innerHTML = spec.callouts.map(c => `
-                <div class="callout-pill">
-                    <div class="callout-title"><span class="callout-dot"></span><span>${c.title}</span></div>
-                    <div class="callout-detail">${c.detail}</div>
-                </div>
-            `).join('');
+            renderPartsBreakdown(parts);
 
             // Act 4 Specs & Checkout
             document.getElementById('specsTitle').textContent = spec.specsTitle;
@@ -827,7 +1021,6 @@
             }
         }
 
-        // Scroll sync handler
         function onScrollSync() {
             const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
             const progress = window.scrollY / maxScroll;
@@ -837,9 +1030,13 @@
             document.querySelectorAll('.rail-dot-wrap').forEach((dot, idx) => {
                 dot.classList.toggle('active', idx === actIdx);
             });
+
+            if (!isExplodedManual) {
+                const scrollExplode = progress >= 0.46 && progress <= 0.92;
+                partsDrawer.classList.toggle('collapsed', !scrollExplode);
+            }
         }
 
-        // Tap anywhere on 3D Canvas (without dragging) to hear a quick instrument note!
         let downPos = { x: 0, y: 0 };
         const canvasStageEl = document.getElementById('canvas3dStage');
         canvasStageEl.addEventListener('pointerdown', (e) => {
@@ -850,6 +1047,25 @@
             if (dist < 6) {
                 playSingleNoteBtn(329.63);
             }
+        });
+
+        explodeSlider.addEventListener('input', (e) => {
+            const val = parseInt(e.target.value, 10);
+            if (val === 0) {
+                stage.highlightPart(null);
+                updatePartSelectionUI(null);
+                setExplodeUI(0, false);
+            } else {
+                setExplodeUI(val, true);
+            }
+        });
+
+        document.getElementById('btnToggleExplode').addEventListener('click', toggleExplodeMode);
+        document.getElementById('btnHeroExplode').addEventListener('click', toggleExplodeMode);
+        document.getElementById('btnResetParts').addEventListener('click', () => {
+            stage.highlightPart(null);
+            updatePartSelectionUI(null);
+            setExplodeUI(0, false);
         });
 
         document.querySelectorAll('.tab-pill').forEach(btn => {
@@ -870,7 +1086,6 @@
         document.getElementById('btnDockPlay').addEventListener('click', toggleAudio);
         window.addEventListener('scroll', onScrollSync, { passive: true });
 
-        // Initialize UI on chosen instrument
         applyInstrumentUI(INITIAL_KEY, false);
         onScrollSync();
     </script>
