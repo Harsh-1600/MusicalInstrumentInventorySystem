@@ -1010,11 +1010,22 @@ SHOWCASE_3D_CONFIG = [
 ]
 
 
-@app.route('/showcase-3d')
+@app.route('/favicon.ico')
+def favicon():
+    return Response(status=204)
+
+
+@app.route('/customer/showcase-3d', strict_slashes=False)
+@app.route('/3d-showcase', strict_slashes=False)
+def customer_showcase_3d_alias():
+    return customer_showcase_3d()
+
+
+@app.route('/showcase-3d', strict_slashes=False)
 def customer_showcase_3d():
     """
     Immersive Scroll-Scrubbed 3D Instrument Showcase Studio:
-    - Renders interactive Three.js procedural 3D models with 360-degree rotation
+    - Renders interactive Three.js .GLB/.GLTF & PBR 3D models with 360-degree rotation
       and exploded anatomy views synced with live inventory pricing, stock & audio.
     """
     requested_id = request.args.get('instrument', '').strip().upper()

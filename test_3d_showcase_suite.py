@@ -60,6 +60,12 @@ class TestShowcase3DSuite(unittest.TestCase):
             self.assertGreater(len(res.data), 1000, f"Unexpectedly small asset {url}")
             res.close()
 
+    def test_showcase_route_aliases_no_404(self):
+        for route in ['/showcase-3d', '/showcase-3d/', '/customer/showcase-3d', '/customer/showcase-3d/', '/3d-showcase']:
+            res = self.client.get(route)
+            self.assertEqual(res.status_code, 200, f"Expected 200 for {route}")
+        self.assertEqual(self.client.get('/favicon.ico').status_code, 204)
+
 
 if __name__ == '__main__':
     unittest.main()
