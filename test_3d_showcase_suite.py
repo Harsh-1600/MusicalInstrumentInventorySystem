@@ -41,6 +41,25 @@ class TestShowcase3DSuite(unittest.TestCase):
         self.assertEqual(det_flute.status_code, 200)
         self.assertNotIn('Inspect 3D Exploded View', det_flute.data.decode('utf-8'))
 
+    def test_bundled_real_glb_models_and_textures_served(self):
+        assets = [
+            '/static/js/instrument_3d_studio.js',
+            '/static/models/electric_guitar.glb',
+            '/static/models/drum_kit.glb',
+            '/static/models/acoustic_guitar/scene.gltf',
+            '/static/models/acoustic_guitar/scene.bin',
+            '/static/models/grand_piano/scene.gltf',
+            '/static/models/grand_piano/scene.bin',
+            '/static/models/tabla_textures/Leather_normal.png',
+            '/static/models/tabla_textures/Rope1_baseColor.png',
+            '/static/models/tabla_textures/Wood1_baseColor.png',
+        ]
+        for url in assets:
+            res = self.client.get(url)
+            self.assertEqual(res.status_code, 200, f"Expected HTTP 200 for {url}")
+            self.assertGreater(len(res.data), 1000, f"Unexpectedly small asset {url}")
+            res.close()
+
 
 if __name__ == '__main__':
     unittest.main()

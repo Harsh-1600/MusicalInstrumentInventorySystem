@@ -1,16 +1,246 @@
 /**
- * SoundCraft 3D Studio Engine — DSLR Photography & Detailed Exploded Parts Inspector
+ * SoundCraft 3D Studio Engine — Real WebGL .GLB/.GLTF + DSLR Fallback & 6-Part Exploded Inspector
  * Features:
- * - Custom Studio Softbox HDRI Environment + PCFSoftShadowMap Real-Time Shadows
- * - Manual + Scroll-Scrubbed Multi-Layer Exploded View (6+ discrete separated parts per instrument)
- * - Part-Level Interactive Highlighting & Dimming for Detailed Component Inspection
+ * - Real 3D Photorealistic .GLB / .GLTF Assets (Gibson Les Paul, Acoustic Guitar, Grand Piano, Drum Kit)
+ * - Authentic DSLR Sculpted Tabla Pair with Real Photography PBR Leather/Rope/Wood Maps
+ * - Universal Matrix-Aware Sub-Mesh Exploded View + Interactive Part Isolation
  */
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const MODEL_URLS = {
+    guitar: '/static/models/acoustic_guitar/scene.gltf',
+    electric_guitar: '/static/models/electric_guitar.glb',
+    piano: '/static/models/grand_piano/scene.gltf',
+    drum_kit: '/static/models/drum_kit.glb'
+};
+
+const sharedTexLoader = new THREE.TextureLoader();
+
+function loadPbrTex(url, { isColor = false, repeatX = 1, repeatY = 1 } = {}) {
+    const tex = sharedTexLoader.load(url);
+    if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+    return tex;
+}
 
 function smoothStepRange(edge0, edge1, x) {
     const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
     return t * t * (3 - 2 * t);
 }
+
+const GLB_PART_CATALOG = {
+    electric_guitar: [
+        { id: 'strings', name: '6 Wound Nickel-Steel Strings', spec: 'Individual gauge steel & bronze strings tensioned to Stopbar', delta: [0, 0, 1.05] },
+        { id: 'hardware', name: 'Dual Humbuckers & Control Knobs', spec: 'PAF-style dual coils, amber top-hat pots & selector toggle', delta: [0, 0, 0.72] },
+        { id: 'bridge', name: 'Tune-O-Matic Bridge & Tailpiece', spec: 'Chrome precision intonation saddles & die-cast stopbar', delta: [0, -0.24, 0.85] },
+        { id: 'headstock', name: 'Angled Headstock & 6 Tuners', spec: 'Pitch-back mahogany headstock with chrome tuning machines', delta: [0, 0.88, -0.18] },
+        { id: 'neck', name: 'Set-In Neck & 22 Nickel Frets', spec: 'Bound fingerboard with 22 individual fret wires & nut', delta: [0, 0.44, 0.34] },
+        { id: 'body', name: 'Carved Honey-Burst Solid Body', spec: 'Sculpted maple-top & mahogany cutaway body core', delta: [0, -0.12, -0.28] }
+    ],
+    guitar: [
+        { id: 'strings', name: '6 Phosphor-Bronze Strings & Nut', spec: 'Full-scale bronze string course across neck & bridge saddle', delta: [0, 0, 1.05] },
+        { id: 'bridge', name: 'Rosewood Bridge & Rosette Inlay', spec: 'Inlaid soundhole rosette ring & compensated saddle block', delta: [0, -0.22, 0.82] },
+        { id: 'soundboard', name: 'Spruce Soundboard & Top Binding', spec: 'Acoustic top plate delivering bright dreadnought projection', delta: [0, 0, 0.48] },
+        { id: 'headstock', name: 'Mahogany Headstock & Brass Tuners', spec: 'Slotted/solid peghead with open-gear tuning keys', delta: [0, 0.86, 0.12] },
+        { id: 'neck', name: 'Fingerboard & Scalloped Neck', spec: 'Reinforced acoustic neck shaft aligned along scale axis', delta: [0, 0.42, 0.25] },
+        { id: 'body', name: 'Deep Mahogany Resonator Chamber', spec: 'Hollow acoustic chamber back, ribs & end-block assembly', delta: [0, -0.12, -0.35] }
+    ],
+    piano: [
+        { id: 'logo', name: 'Concert Fallboard & Brass Crest', spec: 'Articulated concert lid emblem & folding fallboard panel', delta: [0, 1.15, 0.15] },
+        { id: 'metal', name: 'Cast-Iron Harp, Strings & Pedals', spec: 'Gilded harp frame, tensioned steel strings & 3 brass pedals', delta: [0, 0.78, 0] },
+        { id: 'velvet', name: 'Crimson Concert Felt & Dampers', spec: 'Plush crimson damper strip & hammer-rail cushion buffer', delta: [0, 0.56, 0.42] },
+        { id: 'wood', name: 'Spruce Soundboard & Action Bed', spec: 'Hand-crowned resonator soundboard & wooden key action bed', delta: [0, 0.26, 0.58] },
+        { id: 'body', name: 'Mirror Ebony Grand Cabinet Rim', spec: 'Curved bent-rim concert case supported on grand legs', delta: [0, -0.22, -0.18] },
+        { id: 'bench', name: 'Tufted Concert Artist Bench', spec: 'Matching padded leather concert pianist bench pulled out', delta: [0, -0.15, 1.05] }
+    ],
+    drum_kit: [
+        { id: 'cymbals', name: 'B20 Crash, Ride & Hi-Hat Cymbals', spec: 'Paired Hi-Hat cymbals, dual Crashes & studio Ride brass', delta: [0, 1.15, 0] },
+        { id: 'stands', name: 'Double-Braced Chrome Boom Stands', spec: 'Telescoping tripod bases, tom arm & snare basket hardware', delta: [0, 0.45, -0.22] },
+        { id: 'toms', name: 'Rack Tom & Twin Floor Toms', spec: 'Suspended rack tom + dual floor toms fanned cleanly', delta: [0.55, 0.62, 0.18] },
+        { id: 'snare', name: '14" Snare Drum & Strainer', spec: 'Crisp studio snare lifted away from the hi-hat station', delta: [-0.88, 0.48, 0.22] },
+        { id: 'kick', name: '22" Deep Bass Kick Drum Shell', spec: 'Low-end resonant kick drum centerpiece anchor', delta: [0, -0.12, 0.35] },
+        { id: 'throne', name: 'Padded Concert Drum Throne', spec: 'Adjustable cushioned drummer stool retracted behind kit', delta: [0, -0.15, -1.05] }
+    ]
+};
+
+function classifyGltfMeshPart(modelKey, meshName, matNames, normCenter, normSize) {
+    const nm = (meshName || '').toLowerCase();
+    const ms = matNames.join(' ').toLowerCase();
+
+    if (modelKey === 'electric_guitar') {
+        if (/^[1-6]string/.test(nm)) return 'strings';
+        if (nm.includes('bridge')) return 'bridge';
+        if (nm.includes('headstock') || nm.includes('tuner')) return 'headstock';
+        if (nm.includes('neck') || nm.includes('nut')) return 'neck';
+        if (nm.includes('body')) return 'body';
+        return 'hardware'; // Pickups, volume/tone knobs, pickguard & toggle switch
+    }
+
+    if (modelKey === 'guitar') {
+        if (normCenter.y > 0.72) return 'headstock';
+        if (ms.includes('material_11') || ms.includes('color_008') && normCenter.z > 0.28) return 'strings';
+        if (ms.includes('color_c08') || ms.includes('material_27_') || ms.includes('stone_marble_1') || ms.includes('edge_color152864')) return 'bridge';
+        if (ms.includes('wood_maple') || ms === 'material_27') return 'soundboard';
+        if ((ms.includes('stone_marble') || ms.includes('color_00') || ms.includes('edge_color303030')) && normCenter.y > 0.36 && normSize.x < 0.46) return 'neck';
+        if (normCenter.z > 0.32 && normCenter.y < 0.45 && normSize.y < 0.55) return 'soundboard';
+        return 'body';
+    }
+
+    if (modelKey === 'piano') {
+        if (ms.includes('chair')) return 'bench';
+        if (ms.includes('logo')) return 'logo';
+        if (ms.includes('metal')) return 'metal';
+        if (ms.includes('velvet')) return 'velvet';
+        if (ms.includes('wood')) return 'wood';
+        return 'body';
+    }
+
+    if (modelKey === 'drum_kit') {
+        if (/^(crash|ride|hhb|hht)/.test(nm)) return 'cymbals';
+        if (/^(asta|reggi)/.test(nm)) return 'stands';
+        if (nm.includes('bigsnare')) return 'snare';
+        if (nm.includes('bigtom') || nm.includes('bigfl')) return 'toms';
+        if (nm.includes('sgabello')) return 'throne';
+        if (nm.includes('bigkick')) return 'kick';
+        return 'stands';
+    }
+    return 'body';
+}
+
+function buildWrappedGltfModel(modelKey, gltfScene) {
+    const root = new THREE.Group();
+    const spec = INSTRUMENT_SPECS[modelKey];
+    const stageHolder = new THREE.Group();
+
+    // Rotate drum kit 180 deg + subtle 3/4 angle so BigKick faces camera; give grand piano a concert 3/4 pose
+    if (modelKey === 'drum_kit') {
+        stageHolder.rotation.y = Math.PI - 0.25;
+    } else if (modelKey === 'piano') {
+        stageHolder.rotation.y = -0.52;
+    }
+
+    stageHolder.add(gltfScene);
+    stageHolder.updateMatrixWorld(true);
+
+    // Measure post-transform bounding box and normalize to studio target extent
+    const rawBox = new THREE.Box3().setFromObject(stageHolder);
+    const rawSize = rawBox.getSize(new THREE.Vector3());
+    const rawCenter = rawBox.getCenter(new THREE.Vector3());
+    const targetExtent = modelKey === 'drum_kit' ? 4.4 : modelKey === 'piano' ? 4.2 : 4.05;
+    const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z, 0.001);
+    const uniformScale = targetExtent / maxDim;
+
+    stageHolder.scale.setScalar(uniformScale);
+    stageHolder.position.set(
+        -rawCenter.x * uniformScale,
+        -rawCenter.y * uniformScale,
+        -rawCenter.z * uniformScale
+    );
+    root.add(stageHolder);
+    root.updateMatrixWorld(true);
+
+    // Final normalized bounding box in stage root space for proportional mesh classification
+    const normBox = new THREE.Box3().setFromObject(root);
+    const normMin = normBox.min;
+    const normSpan = normBox.getSize(new THREE.Vector3());
+
+    const catalog = GLB_PART_CATALOG[modelKey] || GLB_PART_CATALOG.guitar;
+    const partMap = Object.fromEntries(catalog.map(c => [c.id, { ...c, groups: [] }]));
+    const animatedMeshes = [];
+    const tmpBox = new THREE.Box3();
+    const tmpOriginWorld = new THREE.Vector3();
+    const tmpTargetWorld = new THREE.Vector3();
+    const tmpDeltaStage = new THREE.Vector3();
+
+    root.traverse(obj => {
+        if (!obj.isMesh) return;
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+
+        // Clone material(s) so part isolation & opacity dimming work safely without cross-mesh bleed
+        const matNames = [];
+        const matsArr = Array.isArray(obj.material) ? obj.material : [obj.material];
+        const clonedMats = matsArr.map(m => {
+            if (!m) return m;
+            matNames.push(m.name || '');
+            const c = m.clone();
+            c.userData.__cloned = true;
+            c.userData.baseOpacity = c.opacity ?? 1;
+            c.userData.baseTransparent = c.transparent ?? false;
+            c.userData.baseEmissiveHex = c.emissive ? c.emissive.getHex() : 0x000000;
+            c.userData.baseEmissiveInt = c.emissiveIntensity ?? 1.0;
+            // Subtle PBR gloss polish for studio lighting
+            if (typeof c.envMapIntensity === 'number') c.envMapIntensity = 1.35;
+            return c;
+        });
+        obj.material = Array.isArray(obj.material) ? clonedMats : clonedMats[0];
+
+        // Compute normalized [0..1] mesh center & size inside stage root bounds
+        tmpBox.setFromObject(obj);
+        const mCtr = tmpBox.getCenter(new THREE.Vector3());
+        const mSz = tmpBox.getSize(new THREE.Vector3());
+        const relCtr = {
+            x: (mCtr.x - normMin.x) / Math.max(normSpan.x, 0.001),
+            y: (mCtr.y - normMin.y) / Math.max(normSpan.y, 0.001),
+            z: (mCtr.z - normMin.z) / Math.max(normSpan.z, 0.001)
+        };
+        const relSz = {
+            x: mSz.x / Math.max(normSpan.x, 0.001),
+            y: mSz.y / Math.max(normSpan.y, 0.001),
+            z: mSz.z / Math.max(normSpan.z, 0.001)
+        };
+
+        const partId = classifyGltfMeshPart(modelKey, obj.name || obj.parent?.name || '', matNames, relCtr, relSz);
+        obj.userData.partId = partId;
+        if (partMap[partId]) partMap[partId].groups.push(obj);
+
+        // Compute exact local displacement vector corresponding to desired world/stage delta vector
+        const partSpec = partMap[partId] || catalog[0];
+        tmpDeltaStage.set(partSpec.delta[0], partSpec.delta[1], partSpec.delta[2]);
+
+        obj.userData.restPos = obj.position.clone();
+        if (obj.parent) {
+            obj.parent.updateMatrixWorld(true);
+            tmpOriginWorld.set(0, 0, 0).applyMatrix4(root.matrixWorld);
+            tmpTargetWorld.copy(tmpDeltaStage).applyMatrix4(root.matrixWorld);
+            const loc0 = obj.parent.worldToLocal(tmpOriginWorld.clone());
+            const loc1 = obj.parent.worldToLocal(tmpTargetWorld.clone());
+            obj.userData.localExplodeVec = loc1.sub(loc0);
+        } else {
+            obj.userData.localExplodeVec = tmpDeltaStage.clone();
+        }
+        animatedMeshes.push(obj);
+    });
+
+    // Only keep parts that actually contain meshes (falling back safely if empty)
+    let activeParts = catalog.filter(c => partMap[c.id].groups.length > 0).map(c => partMap[c.id]);
+    if (activeParts.length === 0) activeParts = catalog;
+
+    const guideRails = createExplodeGuideRails(spec.rimHex, [
+        [[0, -1.8, 0], [0, 1.9, 0]],
+        [[0, 0, -1.2], [0, 0, 1.4]]
+    ]);
+    root.add(guideRails);
+
+    return {
+        group: root,
+        isRealGltf: true,
+        guideRails,
+        parts: activeParts,
+        setExplode: (t) => {
+            const k = THREE.MathUtils.clamp(t, 0, 1);
+            for (let i = 0; i < animatedMeshes.length; i++) {
+                const m = animatedMeshes[i];
+                m.position.copy(m.userData.restPos).addScaledVector(m.userData.localExplodeVec, k);
+            }
+            guideRails.userData.railMat.opacity = k * 0.42;
+        },
+        updateIdle: () => {}
+    };
+}
+
 
 /* ============================================================================
  * STUDIO SOFTBOX ENVIRONMENT & PROCEDURAL TEXTURES
@@ -984,14 +1214,22 @@ function buildTablaPair() {
     const root = new THREE.Group();
 
     const copperTex = createHammeredCopperTextures();
-    const sheeshamTex = createWoodTextures('#572610', 'rgba(18, 4, 0, ALPHA)', { vertical: true, ringContrast: 0.42 });
     const bayanSkin = createTablaPudiTextures(-0.22, 0.40);
     const dayanSkin = createTablaPudiTextures(0.0, 0.38);
 
+    // Real studio photography PBR texture maps downloaded cleanly into /static/models/tabla_textures/
+    const leatherNormTex = loadPbrTex('/static/models/tabla_textures/Leather_normal.png', { repeatX: 2, repeatY: 2 });
+    const ropeColorTex = loadPbrTex('/static/models/tabla_textures/Rope1_baseColor.png', { isColor: true, repeatX: 8, repeatY: 1 });
+    const ropeNormTex = loadPbrTex('/static/models/tabla_textures/Rope1_normal.png', { repeatX: 8, repeatY: 1 });
+    const gajaraColorTex = loadPbrTex('/static/models/tabla_textures/Rope1_baseColor.png', { isColor: true, repeatX: 16, repeatY: 2 });
+    const gajaraNormTex = loadPbrTex('/static/models/tabla_textures/Rope1_normal.png', { repeatX: 16, repeatY: 2 });
+    const woodColorTex = loadPbrTex('/static/models/tabla_textures/Wood1_baseColor.png', { isColor: true, repeatX: 2, repeatY: 2 });
+    const woodNormTex = loadPbrTex('/static/models/tabla_textures/Wood1_normal.png', { repeatX: 2, repeatY: 2 });
+
     const copperMat = new THREE.MeshPhysicalMaterial({ map: copperTex.map, bumpMap: copperTex.bumpMap, bumpScale: 0.025, roughness: 0.24, metalness: 0.92, clearcoat: 0.45 });
-    const sheeshamMat = new THREE.MeshPhysicalMaterial({ map: sheeshamTex.map, bumpMap: sheeshamTex.bumpMap, bumpScale: 0.014, roughness: 0.22, metalness: 0.03, clearcoat: 0.85 });
-    const strapMat = new THREE.MeshStandardMaterial({ color: 0xe6d7bf, roughness: 0.75 });
-    const gajaraMat = new THREE.MeshStandardMaterial({ color: 0xd9c7aa, bumpMap: copperTex.bumpMap, bumpScale: 0.020, roughness: 0.80 });
+    const sheeshamMat = new THREE.MeshPhysicalMaterial({ color: 0x8a4726, map: woodColorTex, normalMap: woodNormTex, normalScale: new THREE.Vector2(0.85, 0.85), roughness: 0.26, metalness: 0.04, clearcoat: 0.82 });
+    const strapMat = new THREE.MeshStandardMaterial({ color: 0xf4e8d4, map: ropeColorTex, normalMap: ropeNormTex, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.78 });
+    const gajaraMat = new THREE.MeshStandardMaterial({ color: 0xe6d3b3, map: gajaraColorTex, normalMap: gajaraNormTex, normalScale: new THREE.Vector2(1.0, 1.0), roughness: 0.82 });
     const velvetRedMat = new THREE.MeshStandardMaterial({ color: 0x6b1025, roughness: 0.92 });
     const velvetBlueMat = new THREE.MeshStandardMaterial({ color: 0x162a63, roughness: 0.92 });
     const goldPipingMat = new THREE.MeshStandardMaterial({ color: 0xc99c3c, roughness: 0.26, metalness: 0.88 });
@@ -1036,13 +1274,13 @@ function buildTablaPair() {
 
     // Part 5: Goat-Skin Pudi Heads, Syahi Paste & Braided Gajara Rims
     const bayanHeadGroup = new THREE.Group();
-    const bDisk = new THREE.Mesh(new THREE.CylinderGeometry(0.585, 0.585, 0.028, 60), new THREE.MeshStandardMaterial({ map: bayanSkin.map, bumpMap: bayanSkin.bumpMap, bumpScale: 0.012, roughness: 0.58 }));
+    const bDisk = new THREE.Mesh(new THREE.CylinderGeometry(0.585, 0.585, 0.028, 60), new THREE.MeshStandardMaterial({ map: bayanSkin.map, bumpMap: bayanSkin.bumpMap, bumpScale: 0.012, normalMap: leatherNormTex, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.58 }));
     bDisk.position.y = 0.57; bayanHeadGroup.add(bDisk);
     const bGajara = new THREE.Mesh(new THREE.TorusGeometry(0.585, 0.044, 20, 60), gajaraMat); bGajara.rotation.x = Math.PI / 2; bGajara.position.y = 0.57; bayanHeadGroup.add(bGajara);
     bayanHeadGroup.position.x = -0.82;
 
     const dayanHeadGroup = new THREE.Group();
-    const dDisk = new THREE.Mesh(new THREE.CylinderGeometry(0.395, 0.395, 0.028, 60), new THREE.MeshStandardMaterial({ map: dayanSkin.map, bumpMap: dayanSkin.bumpMap, bumpScale: 0.012, roughness: 0.58 }));
+    const dDisk = new THREE.Mesh(new THREE.CylinderGeometry(0.395, 0.395, 0.028, 60), new THREE.MeshStandardMaterial({ map: dayanSkin.map, bumpMap: dayanSkin.bumpMap, bumpScale: 0.012, normalMap: leatherNormTex, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.58 }));
     dDisk.position.y = 0.56; dayanHeadGroup.add(dDisk);
     const dGajara = new THREE.Mesh(new THREE.TorusGeometry(0.395, 0.038, 20, 60), gajaraMat); dGajara.rotation.x = Math.PI / 2; dGajara.position.y = 0.56; dayanHeadGroup.add(dGajara);
     dayanHeadGroup.position.x = 0.78;
@@ -1225,9 +1463,10 @@ export const INSTRUMENT_SPECS = {
 };
 
 export class SoundCraft3DStage {
-    constructor(canvasContainer, initialModelKey = 'guitar', onReadyCallback = null) {
+    constructor(canvasContainer, initialModelKey = 'guitar', onReadyCallback = null, onModelChangeCallback = null) {
         this.container = canvasContainer;
         this.currentKey = initialModelKey;
+        this.onModelChange = typeof onModelChangeCallback === 'function' ? onModelChangeCallback : null;
         this.scrollProgress = 0;
         this.smoothedProgress = 0;
         this.manualExplodeTarget = null; // null = follow scroll; 0..1 = manual slider/toggle
@@ -1237,6 +1476,8 @@ export class SoundCraft3DStage {
         this.dragOffset = { rotY: 0, rotX: 0, isDragging: false, lastX: 0, lastY: 0 };
         this.rafId = 0;
         this.disposed = false;
+        this._loadToken = 0;
+        this.gltfLoader = new GLTFLoader();
 
         try {
             this.initThree(onReadyCallback);
@@ -1301,22 +1542,27 @@ export class SoundCraft3DStage {
         if (typeof onReadyCallback === 'function') onReadyCallback();
     }
 
+    _disposeActiveModel() {
+        if (!this.activeModel) return;
+        this.scene.remove(this.activeModel.group);
+        this.activeModel.group.traverse(obj => {
+            if (obj.isMesh || obj.isLine) {
+                if (obj.geometry) obj.geometry.dispose();
+                const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+                mats.forEach(m => { if (m) m.dispose(); });
+            }
+        });
+        this.activeModel = null;
+    }
+
     loadModel(modelKey) {
         if (!MODEL_BUILDERS[modelKey]) modelKey = 'guitar';
         this.currentKey = modelKey;
         const spec = INSTRUMENT_SPECS[modelKey];
+        const token = ++this._loadToken;
 
-        if (this.activeModel) {
-            this.scene.remove(this.activeModel.group);
-            this.activeModel.group.traverse(obj => {
-                if (obj.isMesh || obj.isLine) {
-                    obj.geometry.dispose();
-                    if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
-                    else if (obj.material) obj.material.dispose();
-                }
-            });
-        }
-
+        // Immediately display instant procedural PBR studio rig while real .GLB/.GLTF streams
+        this._disposeActiveModel();
         this.activeModel = MODEL_BUILDERS[modelKey]();
         this.scene.add(this.activeModel.group);
 
@@ -1325,6 +1571,47 @@ export class SoundCraft3DStage {
         this.dragOffset.rotX = 0;
         this.highlightedPartId = null;
         this.updateCamera();
+
+        const gltfUrl = MODEL_URLS[modelKey];
+        if (this.onModelChange) {
+            this.onModelChange({ key: modelKey, status: gltfUrl ? 'loading_glb' : 'pbr_ready', parts: this.activeModel.parts });
+        }
+
+        if (gltfUrl && this.gltfLoader) {
+            this.gltfLoader.load(
+                gltfUrl,
+                (gltf) => {
+                    if (this.disposed || this._loadToken !== token || this.currentKey !== modelKey) return;
+                    try {
+                        const prevHighlight = this.highlightedPartId;
+                        const wrapped = buildWrappedGltfModel(modelKey, gltf.scene);
+                        this._disposeActiveModel();
+                        this.activeModel = wrapped;
+                        this.scene.add(this.activeModel.group);
+                        if (prevHighlight) {
+                            this.highlightedPartId = null;
+                            this.highlightPart(prevHighlight);
+                        }
+                        if (this.onModelChange) {
+                            this.onModelChange({ key: modelKey, status: 'glb_ready', parts: this.activeModel.parts });
+                        }
+                    } catch (wrapErr) {
+                        console.warn('GLTF wrap fallback triggered:', wrapErr);
+                        if (this.onModelChange) {
+                            this.onModelChange({ key: modelKey, status: 'pbr_ready', parts: this.activeModel?.parts || [] });
+                        }
+                    }
+                },
+                undefined,
+                (loadErr) => {
+                    console.warn(`Failed to load ${gltfUrl}, keeping DSLR PBR model:`, loadErr);
+                    if (this._loadToken === token && this.onModelChange) {
+                        this.onModelChange({ key: modelKey, status: 'pbr_ready', parts: this.activeModel?.parts || [] });
+                    }
+                }
+            );
+        }
+
         return this.activeModel.parts;
     }
 
@@ -1336,38 +1623,45 @@ export class SoundCraft3DStage {
         this.manualExplodeTarget = val === null ? null : THREE.MathUtils.clamp(val, 0, 1);
     }
 
-    highlightPart(partId) {
-        this.highlightedPartId = this.highlightedPartId === partId ? null : partId;
-        if (!this.activeModel) return this.highlightedPartId;
-
+    _applyHighlightToMaterials() {
+        if (!this.activeModel) return;
         const accentHex = new THREE.Color(INSTRUMENT_SPECS[this.currentKey].accentHex);
 
         this.activeModel.group.traverse(obj => {
-            if (!obj.isMesh || !obj.material || !obj.material.userData.__cloned) return;
+            if (!obj.isMesh || !obj.material) return;
+            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
             const pid = obj.userData.partId;
-            if (!this.highlightedPartId) {
-                obj.material.opacity = obj.material.userData.baseOpacity;
-                obj.material.transparent = obj.material.userData.baseTransparent;
-                if (obj.material.emissive) {
-                    obj.material.emissive.setHex(obj.material.userData.baseEmissiveHex);
-                    obj.material.emissiveIntensity = obj.material.userData.baseEmissiveInt;
+            mats.forEach(mat => {
+                if (!mat || !mat.userData || !mat.userData.__cloned) return;
+                if (!this.highlightedPartId) {
+                    mat.opacity = mat.userData.baseOpacity;
+                    mat.transparent = mat.userData.baseTransparent;
+                    if (mat.emissive) {
+                        mat.emissive.setHex(mat.userData.baseEmissiveHex);
+                        mat.emissiveIntensity = mat.userData.baseEmissiveInt;
+                    }
+                } else if (pid === this.highlightedPartId) {
+                    mat.opacity = 1.0;
+                    mat.transparent = false;
+                    if (mat.emissive) {
+                        mat.emissive.copy(accentHex);
+                        mat.emissiveIntensity = 0.28;
+                    }
+                } else {
+                    mat.transparent = true;
+                    mat.opacity = 0.22;
+                    if (mat.emissive) {
+                        mat.emissive.setHex(mat.userData.baseEmissiveHex);
+                        mat.emissiveIntensity = 0;
+                    }
                 }
-            } else if (pid === this.highlightedPartId) {
-                obj.material.opacity = 1.0;
-                obj.material.transparent = false;
-                if (obj.material.emissive) {
-                    obj.material.emissive.copy(accentHex);
-                    obj.material.emissiveIntensity = 0.28;
-                }
-            } else {
-                obj.material.transparent = true;
-                obj.material.opacity = 0.22;
-                if (obj.material.emissive) {
-                    obj.material.emissive.setHex(obj.material.userData.baseEmissiveHex);
-                    obj.material.emissiveIntensity = 0;
-                }
-            }
+            });
         });
+    }
+
+    highlightPart(partId) {
+        this.highlightedPartId = this.highlightedPartId === partId ? null : partId;
+        this._applyHighlightToMaterials();
         return this.highlightedPartId;
     }
 
