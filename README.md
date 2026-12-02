@@ -21,9 +21,9 @@ A comprehensive, production-ready full-stack web application for musical instrum
 ## 🚀 Key Highlights & Features
 
 ### 1. 🌀 Interactive Scroll-Scrubbed 3D Instrument Studio (`/showcase-3d`)
-- Built with **Three.js (`RoomEnvironment` PBR lighting + ACES Filmic tone mapping)** and procedural woodgrain, hammered copper, sunburst lacquer, and lathed bronze textures.
+- Built with **Three.js (`GLTFLoader`, softbox HDRI lighting, ACES Filmic tone mapping)** loading real open-source **`.GLB` / `.GLTF` 3D models** & studio photography PBR textures stored locally in `static/models/`.
 - Features **5 flagship interactive 3D instruments**: **Acoustic Guitar (`INS001`)**, **Electric Guitar (`INS017`)**, **Concert Grand Piano (`INS002`)**, **Studio Drum Kit (`INS004`)**, and **Classical Tabla Pair (`INS011`)**.
-- Supports **360° mouse drag rotation**, **scroll-scrubbed Exploded Anatomy** layer separation, live pricing/stock sync, and tap-to-play audio!
+- Supports **360° mouse drag rotation**, **interactive 6-part Exploded Anatomy** separation & isolated part inspection, live pricing/stock sync, and tap-to-play audio!
 
 ### 2. 🎸 30 Unique Musical Instruments Catalog
 - Exactly 30 distinct instruments spanning String, Percussion, Wind, Keyboard, and Electronic categories.
@@ -63,7 +63,7 @@ A comprehensive, production-ready full-stack web application for musical instrum
 | Layer | Technologies |
 | :--- | :--- |
 | **Backend** | Python 3, Flask 3.0+, Gunicorn WSGI Server |
-| **3D Graphics** | Three.js (WebGL, PBR Materials, Procedural Wood/Metal Textures) |
+| **3D Graphics** | Three.js (`GLTFLoader`, PBR `.GLB`/`.GLTF` Assets & Sub-Mesh Exploded View) |
 | **Frontend** | HTML5, CSS3, Modern ES6+ JavaScript, Chart.js, Font Awesome |
 | **Audio Engine**| Web Audio API, Synthesized Dual-Oscillators, Studio WAV Assets |
 | **Database** | SQLite3 with parameterized queries & atomic transactional commit/rollback |
@@ -83,8 +83,9 @@ MusicalInstrumentInventorySystem/
 ├── static/
 │   ├── audio/                    # Studio instrument WAV tracks & previews
 │   ├── css/                      # Responsive styling & themes
+│   ├── models/                   # Bundled real .GLB/.GLTF 3D instrument models & PBR textures
 │   └── js/
-│       ├── instrument_3d_studio.js # Three.js PBR 3D Instrument Showcase engine
+│       ├── instrument_3d_studio.js # Three.js GLTFLoader & 6-part exploded showcase engine
 │       └── instrument_synth.js     # Real-time acoustic synthesis engine
 ├── templates/                    # Jinja2 HTML templates
 │   ├── customer/showcase_3d.html # Scroll-scrubbed 3D Interactive Studio page
